@@ -10,7 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 /* Strumento DOMUS: si apre nel browser (doppio clic sul file), si sceglie il luogo e si esportano dati e inquadramento per la brochure A3. */
-:root{--cat-scuro:grayscale(1) invert(1) contrast(8) brightness(.62) sepia(1) saturate(2.2) hue-rotate(-18deg) brightness(.88);--cat-chiaro:grayscale(1) invert(1) contrast(8) brightness(.5) sepia(1) saturate(3) hue-rotate(180deg) invert(1);--bianco:#fff;--carta:#F5F3EF;--ink:#15161A;--tenue:#6C6860;--linea:#E2DED6;--arancio:#FF8000;--arancio-t:#C25F00;--nero:#111214;
+:root{--bianco:#fff;--carta:#F5F3EF;--ink:#15161A;--tenue:#6C6860;--linea:#E2DED6;--arancio:#FF8000;--arancio-t:#C25F00;--nero:#111214;
   --titoli:'Inter Tight',Inter,Arial,sans-serif;--testo:Inter,Arial,sans-serif;--mono:'JetBrains Mono',Consolas,monospace}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -58,16 +58,8 @@ button:disabled{opacity:.4;cursor:default}
 #catasto-box{display:none;flex-direction:column;gap:8px}#catasto-box.on{display:flex}
 .riga label{display:flex;flex-direction:column;gap:2px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
 /* catasto: le particelle hanno un fondo color crema; lo tolgo e lascio solo linee e numeri */
-/* solo linee e numeri, in arancio spento (diverso dall'arancio acceso del lotto): ogni campitura del catasto (particelle, strade, acque) viene tolta con una soglia e resta trasparente */
-.leaflet-catasto-pane.chiaro{mix-blend-mode:multiply}.leaflet-catasto-pane.chiaro img{filter:var(--cat-chiaro)}
-.leaflet-catasto-pane.scuro{mix-blend-mode:screen}.leaflet-catasto-pane.scuro img{filter:var(--cat-scuro)}
 
 .leaflet-catasto-pane{transition:opacity .15s}
-.cat-tessera{overflow:hidden;isolation:isolate}
-.cat-tessera img{position:absolute;max-width:none;max-height:none;pointer-events:none;user-select:none}
-.cat-tessera img.cs{display:none}
-#mappa.cat-sp1 .cat-tessera img.cs1,#mappa.cat-sp2 .cat-tessera img.cs2{display:block}
-.leaflet-catasto-pane.scuro img.cs{mix-blend-mode:lighten}.leaflet-catasto-pane.chiaro img.cs{mix-blend-mode:darken}
 #cat-stato{font-style:normal;color:var(--tenue);font-size:11px}
 #cat-regola{display:none;align-items:center;gap:8px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
 body.cat-on #cat-regola{display:flex}#cat-regola input{flex:1;accent-color:var(--arancio)}
@@ -217,13 +209,13 @@ function setFondo(k) {
   if (fondo) map.removeLayer(fondo);
   const f = FONDI[k];
   $('mappa').classList.toggle('fondo-bianco', !f.url);
-  if (!f.url) { fondo = null; if (map.getPane('catasto')) map.getPane('catasto').className = 'leaflet-pane leaflet-catasto-pane chiaro'; return; }
+  if (!f.url) { fondo = null; modoCatasto('chiaro'); return; }
   fondo = L.tileLayer(f.url, { maxZoom: f.max, maxNativeZoom: f.max, attribution: f.attr, crossOrigin: true }).addTo(map);
   let errori = 0;
   fondo.on('tileerror', () => { if (++errori === 6) $('stato').textContent = 'La mappa non si carica: prova un altro fondo o controlla la connessione.'; });
   fondo.on('tileload', () => { if (errori < 6) $('stato').textContent = ''; });
   fondo.getContainer && (fondo.getContainer().style.filter = f.colori ? 'none' : 'grayscale(1)');
-  if (map.getPane('catasto')) map.getPane('catasto').className = 'leaflet-pane leaflet-catasto-pane ' + (f.scuro ? 'scuro' : 'chiaro');
+  modoCatasto(f.scuro ? 'scuro' : 'chiaro');
 }
 // fondo di partenza: satellite in bianco e nero (si può cambiare dal link con #fondo=satc|chiara|topo)
 const fondoLink = new URLSearchParams(location.hash.slice(1)).get('fondo');
@@ -234,7 +226,30 @@ const CATASTO = 'https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01
 map.createPane('catasto').style.zIndex = 250;
 // tessere grandi (512 px) con un bordo in più richiesto al servizio e poi nascosto: meno richieste, niente numeri tagliati o doppi sui bordi
 const CAT_BORDO = 64;
-const CAT_SPESSORE = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 2], [1, -1, 2], [-1, 1, 2], [-1, -1, 2]];
+const CAT_SPESSORE = [[1, 0, 1], [0, 1, 1], [-1, 0, 2], [0, -1, 2]];
+// solo linee e numeri, in arancio spento (diverso dall'arancio acceso del lotto): la soglia toglie ogni campitura del catasto
+// (filtri SVG in fondo alla pagina: tengono solo ciò che è scuro, cioè linee e numeri, lo colorano e rendono trasparente tutto il resto)
+const CAT_FILTRO = { scuro: 'url(#cat-f-scuro)', chiaro: 'url(#cat-f-chiaro)' };
+let catModo = 'scuro', catSpessore = 0;
+function disegnaTessera(cv) {
+  const img = cv._img; if (!img || !img.complete || !img.naturalWidth) return;
+  const g = cv.getContext('2d');
+  g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, cv.width, cv.height);
+  g.filter = CAT_FILTRO[catModo];
+  g.drawImage(img, -CAT_BORDO, -CAT_BORDO);
+  // oltre il 100%: la stessa immagine ridisegnata spostata di 1 px (a destra e in basso, poi in croce) ingrossa linee e numeri
+  CAT_SPESSORE.forEach(([dx, dy, r]) => { if (r <= catSpessore) g.drawImage(img, -CAT_BORDO + dx, -CAT_BORDO + dy); });
+  g.filter = 'none';
+}
+let catRidisegno = 0;
+function ridisegnaCatasto() {
+  cancelAnimationFrame(catRidisegno);
+  catRidisegno = requestAnimationFrame(() => { if (window.catastoPronto && catasto._tiles) Object.values(catasto._tiles).forEach(t => disegnaTessera(t.el)); });
+}
+function modoCatasto(m) {
+  if (map.getPane('catasto')) map.getPane('catasto').className = 'leaflet-pane leaflet-catasto-pane ' + m;
+  if (m !== catModo) { catModo = m; ridisegnaCatasto(); }
+}
 const CatastoWMS = L.TileLayer.extend({
   getTileUrl(c) {
     // riquadro della tessera in gradi (EPSG:4258, ordine lat,lon come vuole il WMS 1.3.0), allargato del bordo
@@ -242,21 +257,17 @@ const CatastoWMS = L.TileLayer.extend({
     const nw = map.unproject([c.x * ts.x - B, c.y * ts.y - B], c.z), se = map.unproject([(c.x + 1) * ts.x + B, (c.y + 1) * ts.y + B], c.z);
     return `${CATASTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CP.CadastralZoning,CP.CadastralParcel,codice_plla&STYLES=&CRS=EPSG:4258&BBOX=${se.lat},${nw.lng},${nw.lat},${se.lng}&WIDTH=${ts.x + 2 * B}&HEIGHT=${ts.y + 2 * B}&FORMAT=image/png&TRANSPARENT=true`;
   },
+  // ogni tessera è un canvas disegnato una volta sola (colore, soglia e spessore): durante spostamenti e zoom
+  // il browser muove solo immagini già pronte, senza ricalcolare filtri e fusioni a ogni fotogramma
   createTile(c, done) {
-    const t = document.createElement('div'), img = document.createElement('img'), ts = this.getTileSize();
-    t.className = 'cat-tessera'; img.alt = ''; img.setAttribute('role', 'presentation');
-    img.style.cssText = `left:${-CAT_BORDO}px;top:${-CAT_BORDO}px;width:${ts.x + 2 * CAT_BORDO}px;height:${ts.y + 2 * CAT_BORDO}px`;
-    img.onload = () => done(null, t); img.onerror = e => done(e, t);
-    const src = this.getTileUrl(c); img.src = src; t.appendChild(img);
-    // copie spostate di 1 px, in croce e in diagonale (stessa immagine, il browser non la richiede di nuovo): accese dal cursore oltre il 100%, ingrossano linee e numeri
-    CAT_SPESSORE.forEach(([dx, dy, r]) => {
-      const k = document.createElement('img'); k.alt = ''; k.className = 'cs cs' + r; k.src = src;
-      k.style.cssText = img.style.cssText + `;transform:translate(${dx}px,${dy}px)`; t.appendChild(k);
-    });
-    return t;
+    const cv = document.createElement('canvas'), ts = this.getTileSize(), img = new Image();
+    cv.width = ts.x; cv.height = ts.y; cv._img = img;
+    img.onload = () => { disegnaTessera(cv); done(null, cv); }; img.onerror = e => done(e, cv);
+    img.src = this.getTileUrl(c);
+    return cv;
   },
 });
-const catasto = new CatastoWMS('', { pane: 'catasto', tileSize: 512, minZoom: 16, maxZoom: 21, maxNativeZoom: 21, keepBuffer: 3, updateWhenZooming: false, attribution: 'Catasto © Agenzia delle Entrate (CC BY 4.0)' });
+const catasto = new CatastoWMS('', { pane: 'catasto', tileSize: 512, minZoom: 16, maxZoom: 21, maxNativeZoom: 21, keepBuffer: 3, updateWhenZooming: false, attribution: 'Catasto © Agenzia delle Entrate (CC BY 4.0)' }); window.catastoPronto = true;
 let catCarica = false;
 catasto.on('loading', () => { catCarica = true; statoCatasto(); });
 catasto.on('load', () => { catCarica = false; statoCatasto(); });
@@ -278,12 +289,11 @@ function mostraCatasto() {
 $('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map.getZoom() < 16) map.setZoom(17); };
 map.on('zoomend', mostraCatasto);
 // il cursore regola solo i mappali, il fondo non cambia: fino a 100 l'arancione, oltre 100 lo spessore di linee e numeri
-// (le tessere si chiedono più piccole e si ingrandiscono: linee e scritte dell'Agenzia escono più grosse)
-// (oltre 100 la richiesta all'Agenzia resta identica, così i numeri non spariscono: si accendono copie spostate di 1 px, prima in croce e poi anche in diagonale)
+// (oltre 100 la richiesta all'Agenzia resta identica, così i numeri non spariscono: le tessere si ridisegnano più spesse)
 const intensitaCatasto = () => {
   const v = +$('cat-int').value, sp = v <= 100 ? 0 : v <= 150 ? 1 : 2;
   map.getPane('catasto').style.opacity = Math.min(100, v) / 100; $('cat-int-v').textContent = v + '%';
-  $('mappa').classList.toggle('cat-sp1', sp >= 1); $('mappa').classList.toggle('cat-sp2', sp >= 2);
+  if (sp !== catSpessore) { catSpessore = sp; ridisegnaCatasto(); }
 };
 $('cat-int').oninput = intensitaCatasto; intensitaCatasto();
 $('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
@@ -542,9 +552,12 @@ async function inquadramento() {
     }
   const tiles = await Promise.all(jobs);
   if (tiles.some(t => !t)) throw new Error('alcune parti della mappa non si sono caricate');
-  g.filter = f.colori ? 'none' : f.scuro ? 'grayscale(1) contrast(.85) brightness(1.15)' : 'grayscale(1) contrast(.95)';
   tiles.forEach(t => g.drawImage(t.img, t.x * 256 - tl.x, t.y * 256 - tl.y, 256, 256));
-  g.filter = 'none';
+  // bianco e nero con le fusioni del canvas, non con g.filter: il filtro su 2400×1800 bloccava la pagina per secondi a ogni spostamento
+  if (f.url && !f.colori) {
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = f.scuro ? 'rgba(255,255,255,.09)' : 'rgba(255,255,255,.05)'; g.fillRect(0, 0, W, H);   // come il vecchio contrasto/luminosità
+  }
   if (f.url) { g.fillStyle = f.colori ? 'rgba(240,237,231,.10)' : 'rgba(240,237,231,.28)'; g.fillRect(0, 0, W, H); }           // velatura "tavola"
   const P = ll => { const p = map.project(ll, z).subtract(tl); return [p.x, p.y]; };
   const c = centro(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / n;
@@ -847,5 +860,10 @@ aggiorna();
   } catch (e) { $('risultati').innerHTML = '<li>Ricerca non disponibile: naviga la mappa a mano.</li>'; }
 })();
 </script>
+<!-- filtri del catasto: alfa = quanto il pixel è scuro, poi soglia; colore fisso arancio spento (chiaro sui satellitari, più scuro sulle mappe chiare) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="cat-f-scuro" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 .88  0 0 0 0 .66  0 0 0 0 .47  -.3 -.59 -.11 1 0"/><feComponentTransfer><feFuncA type="linear" slope="4" intercept="-1.6"/></feComponentTransfer></filter>
+  <filter id="cat-f-chiaro" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 .63  0 0 0 0 .38  0 0 0 0 .18  -.3 -.59 -.11 1 0"/><feComponentTransfer><feFuncA type="linear" slope="4" intercept="-1.6"/></feComponentTransfer></filter>
+</svg>
 </body>
 </html>
