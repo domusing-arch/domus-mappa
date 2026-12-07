@@ -171,6 +171,8 @@ body.estratto .leaflet-catasto-pane.chiaro{filter:grayscale(1) brightness(1.25) 
       <dt>Comune</dt><dd id="d-com">—</dd>
       <dt>Area lotto</dt><dd id="d-area">—</dd>
     </dl>
+    <button type="button" id="streetview" disabled>Apri Street View sul punto</button>
+    <div class="nota">Per guardare il luogo come in un sopralluogo. Le immagini di Google (Street View, Maps, Earth) non vanno nella brochure: Google ne vieta l'uso in stampa e nel materiale promozionale. Per la copertina serve una foto dello stato di fatto.</div>
   </section>
 
   <section>
@@ -293,6 +295,8 @@ function esciEstratto() {
   setTimeout(() => { map.invalidateSize(); if (primaEstratto) map.setView(...primaEstratto.vista); primaEstratto = null; }, 50);
 }
 $('estr-apri').onclick = apriEstratto;
+// Street View sul punto, in una nuova scheda: solo per guardare, non per la brochure
+$('streetview').onclick = () => { const c = centro(); if (c) window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, '_blank', 'noopener'); };
 $('estr-esci').onclick = esciEstratto;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('estratto')) esciEstratto(); });
 setFondo($('fondo').value);
@@ -438,7 +442,7 @@ function aggiorna() {
   $('d-area').textContent = a ? fmt(a) + ' mq circa' : '—';
   $('d-ind').textContent = luogo.indirizzo || '—';
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
-  ['esporta', 'copia-dati', 'copia-img', 'cat-leggi', 'estr-apri'].forEach(id => $(id).disabled = !c);
+  ['esporta', 'copia-dati', 'copia-img', 'cat-leggi', 'estr-apri', 'streetview'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
 }
 
