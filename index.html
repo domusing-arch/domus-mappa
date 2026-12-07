@@ -54,6 +54,12 @@ button:disabled{opacity:.4;cursor:default}
 .tendina .gruppo{font:500 10px var(--mono);letter-spacing:.12em;color:var(--tenue);text-transform:uppercase;margin-top:4px}
 .tendina .tasti{display:flex;gap:6px;margin-top:4px}
 .tendina .tasti button{flex:1;font-size:12px;padding:4px}
+.spunta{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+#catasto-box{display:none;flex-direction:column;gap:8px}#catasto-box.on{display:flex}
+.riga label{display:flex;flex-direction:column;gap:2px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
+/* catasto: le particelle hanno un fondo color crema; lo tolgo e lascio solo linee e numeri */
+.leaflet-catasto-pane.chiaro{filter:grayscale(1) brightness(1.12) contrast(1.6);mix-blend-mode:multiply}
+.leaflet-catasto-pane.scuro{filter:grayscale(1) invert(1) brightness(.85) contrast(2.2);mix-blend-mode:screen}
 @media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh}aside{order:1}}
 </style>
 <script>
@@ -107,10 +113,21 @@ button:disabled{opacity:.4;cursor:default}
   <section>
     <div class="eti">4 · Inquadramento</div>
     <div class="riga">
-      <select id="fondo"><option value="chiara">Mappa stradale</option><option value="topo">Mappa topografica</option><option value="sat">Satellite</option></select>
+      <select id="fondo"><option value="sat">Satellite in bianco e nero</option><option value="satc">Satellite a colori</option><option value="chiara">Mappa stradale</option><option value="topo">Mappa topografica</option></select>
     </div>
     <details class="tendina" id="cerchi-menu"><summary id="cerchi-titolo">Cerchi delle distanze</summary><div class="voci" id="cerchi-voci"></div></details>
-    <div class="nota">L'inquadramento esportato è quello che vedi, in formato 4:3, in bianco e nero con il lotto in arancio come nella brochure.</div>
+    <div class="nota">L'inquadramento esportato è quello che vedi, in formato 4:3, con il lotto in arancio come nella brochure: in bianco e nero, oppure a colori se scegli "Satellite a colori".</div>
+  </section>
+
+  <section>
+    <div class="eti">Catasto <i id="cat-et"></i></div>
+    <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle catastali</label>
+    <div id="catasto-box">
+      <button type="button" id="cat-leggi" disabled>Leggi foglio e particella del punto</button>
+      <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="es. 12"></label><label>Particelle<input type="text" id="cat-plle" placeholder="es. 45, 46"></label></div>
+      <div class="nota">Non serve compilare i campi: Claude legge da solo foglio e particella del punto dalla scheda dell'Agenzia delle Entrate. Se vuoi, il pulsante apre la scheda e puoi scriverli tu (Mappe · Label = foglio, Particelle · Label = particella). Le particelle si vedono da vicino e solo sulla mappa: non entrano nell'immagine esportata, per la brochure serve sempre l'estratto di mappa.</div>
+      <div class="nota">Fonte: Agenzia delle Entrate, cartografia catastale WMS, licenza CC BY 4.0.</div>
+    </div>
   </section>
 
   <section>
@@ -153,7 +170,8 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const FONDI = {
   chiara: { url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Esri, HERE, Garmin, © OpenStreetMap contributors' },
   topo:   { url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Esri, HERE, Garmin, © OpenStreetMap contributors' },
-  sat:    { url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Esri, Maxar, Earthstar Geographics' },
+  sat:    { url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Esri, Maxar, Earthstar Geographics', scuro: true },
+  satc:   { url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Esri, Maxar, Earthstar Geographics', scuro: true, colori: true },
 };
 const $ = id => document.getElementById(id);
 const map = L.map('mappa', { zoomControl: true, doubleClickZoom: false }).setView([45.6672, 9.7416], 13);   // Seriate
@@ -165,9 +183,39 @@ function setFondo(k) {
   let errori = 0;
   fondo.on('tileerror', () => { if (++errori === 6) $('stato').textContent = 'La mappa non si carica: prova un altro fondo o controlla la connessione.'; });
   fondo.on('tileload', () => { if (errori < 6) $('stato').textContent = ''; });
-  fondo.getContainer && (fondo.getContainer().style.filter = 'grayscale(1)');
+  fondo.getContainer && (fondo.getContainer().style.filter = f.colori ? 'none' : 'grayscale(1)');
+  if (map.getPane('catasto')) map.getPane('catasto').className = 'leaflet-pane leaflet-catasto-pane ' + (f.scuro ? 'scuro' : 'chiaro');
 }
-setFondo('chiara');
+// fondo di partenza: satellite in bianco e nero (si può cambiare dal link con #fondo=satc|chiara|topo)
+const fondoLink = new URLSearchParams(location.hash.slice(1)).get('fondo');
+$('fondo').value = FONDI[fondoLink] ? fondoLink : 'sat';
+// ---------------------------------------------------------------- catasto (Agenzia delle Entrate, WMS INSPIRE, CC BY 4.0)
+// il servizio non dà il permesso di leggere le immagini da un'altra pagina (niente CORS): il catasto si vede, ma non entra nell'immagine esportata
+const CATASTO = 'https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php';
+map.createPane('catasto').style.zIndex = 250;
+const CatastoWMS = L.TileLayer.extend({
+  getTileUrl(c) {
+    // riquadro della tessella in gradi (EPSG:4258, ordine lat,lon come vuole il WMS 1.3.0)
+    const ts = this.getTileSize(), nw = map.unproject([c.x * ts.x, c.y * ts.y], c.z), se = map.unproject([(c.x + 1) * ts.x, (c.y + 1) * ts.y], c.z);
+    return `${CATASTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CP.CadastralParcel,codice_plla&STYLES=&CRS=EPSG:4258&BBOX=${se.lat},${nw.lng},${nw.lat},${se.lng}&WIDTH=${ts.x}&HEIGHT=${ts.y}&FORMAT=image/png&TRANSPARENT=true`;
+  },
+});
+const catasto = new CatastoWMS('', { pane: 'catasto', minZoom: 16, maxZoom: 21, maxNativeZoom: 21, attribution: 'Catasto © Agenzia delle Entrate (CC BY 4.0)' });
+function urlCatastoPunto(c) {
+  const d = 0.00015;
+  return `${CATASTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=CP.CadastralZoning,CP.CadastralParcel&QUERY_LAYERS=CP.CadastralZoning,CP.CadastralParcel&STYLES=&CRS=EPSG:4258&BBOX=${(c.lat - d).toFixed(6)},${(c.lng - d).toFixed(6)},${(c.lat + d).toFixed(6)},${(c.lng + d).toFixed(6)}&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text/html&FEATURE_COUNT=5`;
+}
+function mostraCatasto() {
+  const on = $('catasto').checked;
+  $('catasto-box').classList.toggle('on', on);
+  if (on && !map.hasLayer(catasto)) catasto.addTo(map);
+  if (!on && map.hasLayer(catasto)) map.removeLayer(catasto);
+  $('cat-et').textContent = on && map.getZoom() < 16 ? 'avvicinati per vederlo' : '';
+}
+$('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map.getZoom() < 16) map.setZoom(17); };
+map.on('zoomend', mostraCatasto);
+$('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
+setFondo($('fondo').value);
 $('fondo').onchange = e => setFondo(e.target.value);
 
 // ---------------------------------------------------------------- stato del luogo
@@ -310,7 +358,7 @@ function aggiorna() {
   $('d-area').textContent = a ? fmt(a) + ' mq circa' : '—';
   $('d-ind').textContent = luogo.indirizzo || '—';
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
-  ['esporta', 'copia-dati', 'copia-img'].forEach(id => $(id).disabled = !c);
+  ['esporta', 'copia-dati', 'copia-img', 'cat-leggi'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
 }
 
@@ -389,10 +437,10 @@ async function inquadramento() {
     }
   const tiles = await Promise.all(jobs);
   if (tiles.some(t => !t)) throw new Error('alcune parti della mappa non si sono caricate');
-  g.filter = $('fondo').value === 'sat' ? 'grayscale(1) contrast(.85) brightness(1.15)' : 'grayscale(1) contrast(.95)';
+  g.filter = f.colori ? 'none' : f.scuro ? 'grayscale(1) contrast(.85) brightness(1.15)' : 'grayscale(1) contrast(.95)';
   tiles.forEach(t => g.drawImage(t.img, t.x * 256 - tl.x, t.y * 256 - tl.y, 256, 256));
   g.filter = 'none';
-  g.fillStyle = 'rgba(240,237,231,.28)'; g.fillRect(0, 0, W, H);           // velatura "tavola"
+  g.fillStyle = f.colori ? 'rgba(240,237,231,.10)' : 'rgba(240,237,231,.28)'; g.fillRect(0, 0, W, H);           // velatura "tavola"
   const P = ll => { const p = map.project(ll, z).subtract(tl); return [p.x, p.y]; };
   const c = centro(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / n;
   // cerchi delle distanze: arancio, ben visibili sull'ortofoto, con il significato scritto per intero
@@ -449,6 +497,7 @@ function raccogli() {
     luogo_brochure: [luogo.indirizzo, luogo.comune && `${luogo.comune}${luogo.provincia ? ` (${luogo.provincia})` : ''}`].filter(Boolean).join(' · '),
     lotto: chiuso ? vertici.map(v => [+v.lat.toFixed(6), +v.lng.toFixed(6)]) : null, area_lotto_mq_circa: chiuso ? Math.round(areaMq(vertici)) : null,
     raggi_km: raggi(), cerchi: cerchiScelti().map(x => ({ km: x.km, significato: x.et + (x.nota ? ` (${x.nota})` : '') })), fondo: $('fondo').value, zoom: map.getZoom(), link_google_maps: `https://www.google.com/maps?q=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`,
+    catasto: { foglio: $('cat-foglio').value.trim(), particelle: $('cat-plle').value.trim(), fonte: 'Agenzia delle Entrate, cartografia catastale WMS (CC BY 4.0)', verifica_punto: urlCatastoPunto(c) },
     immagine: `DOMUS_inquadramento_${slug()}.png`, creato: new Date().toISOString(),
   };
 }
@@ -461,6 +510,8 @@ function testoPerClaude(d) {
     `Comune: ${d.comune || '—'}${d.provincia ? ` (${d.provincia})` : ''}${d.regione ? ` · ${d.regione}` : ''}`,
     `Area del lotto disegnato: ${d.area_lotto_mq_circa ? 'circa ' + fmt(d.area_lotto_mq_circa) + ' mq (indicativa)' : 'lotto non disegnato'}`,
     d.lotto ? `Vertici del lotto: ${d.lotto.map(p => p.join(',')).join(' ; ')}` : '',
+    d.catasto.foglio || d.catasto.particelle ? `Catasto (dalla mappa, da verificare sull'estratto): Foglio ${d.catasto.foglio || '—'} · mappali ${d.catasto.particelle || '—'}` : 'Catasto: foglio e particelle non indicati nella mappa: Claude li legge dalla scheda del punto',
+    `Scheda catastale del punto (Agenzia delle Entrate): ${d.catasto.verifica_punto}`,
     `Cerchi delle distanze: ${d.cerchi.length ? d.cerchi.map(x => x.significato).join('; ') : 'nessuno'} · fondo ${d.fondo} · zoom ${d.zoom}`,
     `Google Maps: ${d.link_google_maps}`, ...testoStudio(d.studio_intorno), '', '```json', JSON.stringify(d), '```'].filter((x, i, a) => x !== '' || (a[i + 1] || '').startsWith('STUDIO') || (a[i + 1] || '').startsWith('Studio')).join('\n');
 }
