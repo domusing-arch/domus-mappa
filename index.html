@@ -71,6 +71,7 @@ body.estratto #estr-cartiglio{display:block;position:absolute;z-index:500;left:1
 #estr-cartiglio .t{font:600 13px var(--mono);letter-spacing:.12em;border-bottom:2px solid var(--arancio);margin-bottom:6px;padding-bottom:4px}
 body.estratto #estr-nord{display:block;position:absolute;z-index:500;right:18px;top:14px;pointer-events:none;text-align:center;font:500 14px var(--mono)}
 body.estratto .leaflet-control-zoom{display:none}
+body.estratto .leaflet-catasto-pane.chiaro{filter:grayscale(1) brightness(1.25) contrast(2.6)}
 #mappa{position:relative}
 @media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh}aside{order:1}}
 </style>
@@ -258,6 +259,7 @@ function apriEstratto() {
     [$('nome').value && 'Progetto: ' + $('nome').value, luogo.comune && 'Comune: ' + luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : ''),
      (f || pl) && `Foglio ${f || '—'} · particelle ${pl || '—'}`, 'Catasto: Agenzia delle Entrate (CC BY 4.0)']
       .filter(Boolean).map(x => `<div>${x.replace(/</g, '&lt;')}</div>`).join('');
+  if (lotto) lotto.setStyle({ fillOpacity: .04, weight: 3 });
   document.body.classList.add('estratto'); scalaEstratto.addTo(map);
   setTimeout(() => {
     map.invalidateSize();
@@ -267,6 +269,7 @@ function apriEstratto() {
 }
 function esciEstratto() {
   document.body.classList.remove('estratto'); scalaEstratto.remove();
+  if (lotto) lotto.setStyle({ fillOpacity: .12, weight: 2.5 });
   if (primaEstratto) { $('fondo').value = primaEstratto.fondo; setFondo(primaEstratto.fondo); $('catasto').checked = primaEstratto.catasto; mostraCatasto(); }
   setTimeout(() => { map.invalidateSize(); if (primaEstratto) map.setView(...primaEstratto.vista); primaEstratto = null; }, 50);
 }
