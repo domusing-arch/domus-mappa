@@ -190,12 +190,13 @@ body.estratto .leaflet-catasto-pane.chiaro{filter:grayscale(1) brightness(1.25) 
     <div class="eti">5 · Manda a Claude</div>
     <button class="primario" id="copia-dati" disabled>Copia dati e incollali in Claude</button>
     <button class="primario" id="copia-img" disabled>Copia inquadramento e incollalo in Claude</button>
-    <div class="nota">Copia uno alla volta e incolla nella chat con Claude (Ctrl+V): prima i dati, poi l'immagine.</div>
+    <button class="primario" id="copia-estr" disabled>Copia estratto catastale e incollalo in Claude</button>
+    <div class="nota">Copia uno alla volta e incolla nella chat con Claude (Ctrl+V): prima i dati, poi le immagini. Per l'estratto il browser chiede di condividere questa scheda: scegli "Questa scheda" e conferma, la pagina fotografa solo la mappa.</div>
     <button id="esporta" disabled>Oppure scarica i due file</button>
     <div class="stato" id="stato"></div>
   </section>
 </aside>
-<div id="estr-barra"><span><b>Estratto catastale.</b> Premi <b>Win + Maiusc + S</b>, seleziona la mappa qui sotto e incolla l'immagine nella chat con Claude (Ctrl+V). Puoi spostare e ingrandire la mappa prima di catturarla.</span><span class="tasti-estr"><button type="button" id="estr-punto">Punto</button><button type="button" id="estr-lotto">Perimetro del lotto</button><button type="button" id="estr-esci">Torna alla mappa</button></span></div>
+<div id="estr-barra"><span><b>Estratto catastale.</b> Sistema la mappa, poi premi <b>Copia estratto</b> (oppure <b>Win + Maiusc + S</b>) e incolla l'immagine nella chat con Claude (Ctrl+V).</span><span class="tasti-estr"><button type="button" id="estr-punto">Punto</button><button type="button" id="estr-lotto">Perimetro del lotto</button><button type="button" id="estr-copia">Copia estratto</button><button type="button" id="estr-esci">Torna alla mappa</button></span></div>
 <div id="mappa"><div id="estr-cartiglio"></div><div id="estr-nord"><svg width="28" height="44" viewBox="0 0 28 44"><path d="M14 2 L26 40 L14 32 L2 40 Z" fill="#15161A"/></svg><div>N</div></div></div>
 
 <script>
@@ -295,6 +296,56 @@ function esciEstratto() {
   setTimeout(() => { map.invalidateSize(); if (primaEstratto) map.setView(...primaEstratto.vista); primaEstratto = null; }, 50);
 }
 $('estr-apri').onclick = apriEstratto;
+// copia dell'estratto: il catasto dell'Agenzia non si può disegnare in un'immagine dalla pagina (niente CORS),
+// quindi la pagina fotografa la propria scheda con il permesso del browser (Condividi questa scheda) e ritaglia la mappa
+const attesa = ms => new Promise(ok => setTimeout(ok, ms));
+function tessereCaricate(max) {
+  return new Promise(ok => {
+    let n = 0; const fatto = () => { if (++n === 2) ok(); };
+    const t = setTimeout(ok, max);
+    [fondo, catasto].forEach(l => { if (!l || !map.hasLayer(l) || !l.isLoading || !l.isLoading()) fatto(); else l.once('load', fatto); });
+  }).then(() => attesa(400));
+}
+async function fotografaEstratto(daPannello) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('questo browser non sa fotografare la scheda');
+  if (daPannello) { apriEstratto(); await attesa(150); await tessereCaricate(2500); }
+  const flusso = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser' }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude' });
+  try {
+    const traccia = flusso.getVideoTracks()[0];
+    if (traccia.getSettings && traccia.getSettings().displaySurface && traccia.getSettings().displaySurface !== 'browser') throw new Error('va condivisa questa scheda, non lo schermo o una finestra');
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = flusso;
+    await v.play();
+    await attesa(500);                               // il browser mostra la barra "stai condividendo": aspetto che la pagina si assesti
+    await tessereCaricate(2000);
+    const r = $('mappa').getBoundingClientRect(), kx = v.videoWidth / window.innerWidth, ky = v.videoHeight / window.innerHeight;
+    const cv = document.createElement('canvas'); cv.width = Math.round(r.width * kx); cv.height = Math.round(r.height * ky);
+    cv.getContext('2d').drawImage(v, r.left * kx, r.top * ky, r.width * kx, r.height * ky, 0, 0, cv.width, cv.height);
+    return await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  } finally { flusso.getTracks().forEach(t => t.stop()); if (daPannello) esciEstratto(); }
+}
+async function copiaEstratto(daPannello) {
+  if (!centro()) return;
+  const nome = `DOMUS_estratto_catastale_${slug()}.png`;
+  avviso('Preparo l\'estratto: quando il browser lo chiede, scegli "Questa scheda" e conferma.');
+  const foto = fotografaEstratto(daPannello);
+  foto.catch(() => {});
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('copia di immagini non disponibile');
+    // la promessa va data subito a ClipboardItem, così la copia resta legata al clic
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': foto })]);
+    avviso('Estratto catastale copiato: incollalo nella chat con Claude (Ctrl+V).');
+  } catch (e) {
+    try {
+      const blob = await foto;
+      scarica(blob, nome);
+      avviso('Non riesco a copiare l\'immagine: l\'ho scaricata (' + nome + '), trascinala nella chat con Claude.');
+    } catch (e2) {
+      avviso('Estratto non copiato (' + (e2.message || e2.name || e2) + '). In alternativa: "Prepara l\'estratto catastale", poi Win + Maiusc + S.');
+    }
+  }
+}
+$('copia-estr').onclick = () => copiaEstratto(true);
+$('estr-copia').onclick = () => copiaEstratto(false);
 // Street View sul punto, in una nuova scheda: solo per guardare, non per la brochure
 $('streetview').onclick = () => { const c = centro(); if (c) window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, '_blank', 'noopener'); };
 $('estr-esci').onclick = esciEstratto;
@@ -442,7 +493,7 @@ function aggiorna() {
   $('d-area').textContent = a ? fmt(a) + ' mq circa' : '—';
   $('d-ind').textContent = luogo.indirizzo || '—';
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
-  ['esporta', 'copia-dati', 'copia-img', 'cat-leggi', 'estr-apri', 'streetview'].forEach(id => $(id).disabled = !c);
+  ['esporta', 'copia-dati', 'copia-img', 'copia-estr', 'cat-leggi', 'estr-apri', 'streetview'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
 }
 
