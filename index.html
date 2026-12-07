@@ -65,6 +65,9 @@ button:disabled{opacity:.4;cursor:default}
 .leaflet-catasto-pane{transition:opacity .15s}
 .cat-tessera{overflow:hidden;isolation:isolate}
 .cat-tessera img{position:absolute;max-width:none;max-height:none;pointer-events:none;user-select:none}
+.cat-tessera img.cs{display:none}
+#mappa.cat-sp1 .cat-tessera img.cs1,#mappa.cat-sp2 .cat-tessera img.cs2{display:block}
+.leaflet-catasto-pane.scuro img.cs{mix-blend-mode:lighten}.leaflet-catasto-pane.chiaro img.cs{mix-blend-mode:darken}
 #cat-stato{font-style:normal;color:var(--tenue);font-size:11px}
 #cat-regola{display:none;align-items:center;gap:8px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
 body.cat-on #cat-regola{display:flex}#cat-regola input{flex:1;accent-color:var(--arancio)}
@@ -145,7 +148,7 @@ body.cattura .leaflet-control-zoom{display:none}
       <select id="fondo"><option value="sat">Satellite in bianco e nero</option><option value="satc">Satellite a colori</option><option value="chiara">Mappa stradale</option><option value="topo">Mappa topografica</option><option value="bianco">Fondo bianco</option></select>
     </div>
     <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle sulla mappa <i id="cat-stato"></i></label>
-    <div id="cat-regola"><label for="cat-int">Intensità mappali</label><input type="range" id="cat-int" min="20" max="200" step="10" value="100" title="Fino a 100: più o meno arancione. Oltre 100: linee e numeri più spessi e grandi. Il fondo non cambia."><output id="cat-int-v">100</output></div>
+    <div id="cat-regola"><label for="cat-int">Intensità mappali</label><input type="range" id="cat-int" min="20" max="200" step="10" value="100" title="Fino a 100: più o meno arancione. Oltre 100: linee e numeri più spessi. Il fondo non cambia."><output id="cat-int-v">100</output></div>
     <details class="tendina" id="cerchi-menu"><summary id="cerchi-titolo">Cerchi delle distanze</summary><div class="voci" id="cerchi-voci"></div></details>
     <div class="nota">L'inquadramento esportato è quello che vedi, in formato 4:3, con il lotto in arancio come nella brochure: in bianco e nero, oppure a colori se scegli "Satellite a colori".</div>
   </section>
@@ -231,20 +234,25 @@ const CATASTO = 'https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01
 map.createPane('catasto').style.zIndex = 250;
 // tessere grandi (512 px) con un bordo in più richiesto al servizio e poi nascosto: meno richieste, niente numeri tagliati o doppi sui bordi
 const CAT_BORDO = 64;
+const CAT_SPESSORE = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 2], [1, -1, 2], [-1, 1, 2], [-1, -1, 2]];
 const CatastoWMS = L.TileLayer.extend({
   getTileUrl(c) {
     // riquadro della tessera in gradi (EPSG:4258, ordine lat,lon come vuole il WMS 1.3.0), allargato del bordo
     const ts = this.getTileSize(), B = CAT_BORDO;
     const nw = map.unproject([c.x * ts.x - B, c.y * ts.y - B], c.z), se = map.unproject([(c.x + 1) * ts.x + B, (c.y + 1) * ts.y + B], c.z);
-    const k = this.options.scala || 1, w = Math.round((ts.x + 2 * B) / k), h = Math.round((ts.y + 2 * B) / k);   // con k > 1 linee e numeri escono più grossi
-    return `${CATASTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CP.CadastralZoning,CP.CadastralParcel,codice_plla&STYLES=&CRS=EPSG:4258&BBOX=${se.lat},${nw.lng},${nw.lat},${se.lng}&WIDTH=${w}&HEIGHT=${h}&FORMAT=image/png&TRANSPARENT=true`;
+    return `${CATASTO}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=CP.CadastralZoning,CP.CadastralParcel,codice_plla&STYLES=&CRS=EPSG:4258&BBOX=${se.lat},${nw.lng},${nw.lat},${se.lng}&WIDTH=${ts.x + 2 * B}&HEIGHT=${ts.y + 2 * B}&FORMAT=image/png&TRANSPARENT=true`;
   },
   createTile(c, done) {
     const t = document.createElement('div'), img = document.createElement('img'), ts = this.getTileSize();
     t.className = 'cat-tessera'; img.alt = ''; img.setAttribute('role', 'presentation');
     img.style.cssText = `left:${-CAT_BORDO}px;top:${-CAT_BORDO}px;width:${ts.x + 2 * CAT_BORDO}px;height:${ts.y + 2 * CAT_BORDO}px`;
     img.onload = () => done(null, t); img.onerror = e => done(e, t);
-    img.src = this.getTileUrl(c); t.appendChild(img);
+    const src = this.getTileUrl(c); img.src = src; t.appendChild(img);
+    // copie spostate di 1 px, in croce e in diagonale (stessa immagine, il browser non la richiede di nuovo): accese dal cursore oltre il 100%, ingrossano linee e numeri
+    CAT_SPESSORE.forEach(([dx, dy, r]) => {
+      const k = document.createElement('img'); k.alt = ''; k.className = 'cs cs' + r; k.src = src;
+      k.style.cssText = img.style.cssText + `;transform:translate(${dx}px,${dy}px)`; t.appendChild(k);
+    });
     return t;
   },
 });
@@ -271,10 +279,13 @@ $('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map
 map.on('zoomend', mostraCatasto);
 // il cursore regola solo i mappali, il fondo non cambia: fino a 100 l'arancione, oltre 100 lo spessore di linee e numeri
 // (le tessere si chiedono più piccole e si ingrandiscono: linee e scritte dell'Agenzia escono più grosse)
-const catScala = () => Math.max(100, +$('cat-int').value) / 100;
-const intensitaCatasto = () => { const v = +$('cat-int').value; map.getPane('catasto').style.opacity = Math.min(100, v) / 100; $('cat-int-v').textContent = v + '%'; };
+// (oltre 100 la richiesta all'Agenzia resta identica, così i numeri non spariscono: si accendono copie spostate di 1 px, prima in croce e poi anche in diagonale)
+const intensitaCatasto = () => {
+  const v = +$('cat-int').value, sp = v <= 100 ? 0 : v <= 150 ? 1 : 2;
+  map.getPane('catasto').style.opacity = Math.min(100, v) / 100; $('cat-int-v').textContent = v + '%';
+  $('mappa').classList.toggle('cat-sp1', sp >= 1); $('mappa').classList.toggle('cat-sp2', sp >= 2);
+};
 $('cat-int').oninput = intensitaCatasto; intensitaCatasto();
-$('cat-int').onchange = () => { if (catasto.options.scala !== catScala()) { catasto.options.scala = catScala(); if (map.hasLayer(catasto)) catasto.redraw(); } };
 $('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
 // Street View sul punto, in una nuova scheda: solo per guardare, non per la brochure
 $('streetview').onclick = () => { const c = centro(); if (c) window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, '_blank', 'noopener'); };
