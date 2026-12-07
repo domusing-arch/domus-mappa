@@ -480,19 +480,25 @@ function aggiorna() {
 // ---------------------------------------------------------------- ricerca (Esri World Geocoder, riserva OpenStreetMap Nominatim)
 const GEO = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/';
 const zoomPer = t => /PointAddress|Subaddress|StreetAddress|POI|StreetName|StreetInt|house|building|road/i.test(t) ? 17 : /Neighborhood|District|suburb|quarter|hamlet|village/i.test(t) ? 16 : 15;
+// ricerca in tutto il mondo, con l'Italia in testa: se in Italia c'è un risultato sicuro vince quello, altrimenti si guarda all'estero
+async function candidatiEsri(q, n, italia) {
+  const r = await fetch(`${GEO}findAddressCandidates?f=json${italia ? '&countryCode=ITA' : ''}&langCode=IT&maxLocations=${Math.max(n, 8)}&outFields=Addr_type,Match_addr,City,Subregion&SingleLine=${encodeURIComponent(q)}`);
+  const js = await r.json(); return js.candidates || [];
+}
 async function trova(q, n) {
   try {
-    const r = await fetch(`${GEO}findAddressCandidates?f=json&countryCode=ITA&langCode=IT&maxLocations=${Math.max(n, 8)}&outFields=Addr_type,Match_addr,City,Subregion&SingleLine=${encodeURIComponent(q)}`);
-    const js = await r.json();
-    if (js.candidates && js.candidates.length) {
+    const [it, mondo] = await Promise.all([candidatiEsri(q, n, true).catch(() => []), candidatiEsri(q, n, false).catch(() => [])]);
+    const sicuro = it.some(c => c.score >= 95);
+    const tutti = (sicuro ? it.concat(mondo) : mondo.concat(it)).filter((c, i, a) => a.findIndex(d => d.address === c.address || (Math.abs(d.location.x - c.location.x) < 5e-4 && Math.abs(d.location.y - c.location.y) < 5e-4)) === i);   // stesso posto trovato due volte
+    if (tutti.length) {
       // a parità di punteggio vince il candidato nel comune scritto nella ricerca (es. "Via Pastrengo 1, Seriate")
       const ql = q.toLowerCase();
       const nelComune = c => { const city = (c.attributes.City || '').toLowerCase(); return city && ql.includes(city) ? 1 : 0; };
-      const ord = js.candidates.slice().sort((a, b) => nelComune(b) - nelComune(a) || b.score - a.score);
+      const ord = tutti.map((c, i) => ({ c, i })).sort((a, b) => nelComune(b.c) - nelComune(a.c) || a.i - b.i).map(x => x.c);
       return ord.slice(0, n).map(c => ({ nome: c.address, lat: c.location.y, lng: c.location.x, z: zoomPer(c.attributes.Addr_type || '') }));
     }
   } catch (e) {}
-  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${n}&countrycodes=it&accept-language=it&q=${encodeURIComponent(q)}`);
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${n}&accept-language=it&q=${encodeURIComponent(q)}`);
   return (await r.json()).map(x => ({ nome: x.display_name, lat: +x.lat, lng: +x.lon, z: zoomPer(x.addresstype || x.type || '') }));
 }
 async function cerca() {
