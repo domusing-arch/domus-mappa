@@ -334,6 +334,7 @@ async function copiaEstratto(daPannello) {
     // la promessa va data subito a ClipboardItem, così la copia resta legata al clic
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': foto })]);
     avviso('Estratto catastale copiato: incollalo nella chat con Claude (Ctrl+V).');
+    if (daPannello) esitoTasto('copia-estr', 'Copiato ✓ ora incollalo in Claude (Ctrl+V)', 6000);
   } catch (e) {
     try {
       const blob = await foto;
@@ -495,6 +496,7 @@ function aggiorna() {
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
   ['esporta', 'copia-dati', 'copia-img', 'copia-estr', 'cat-leggi', 'estr-apri', 'streetview'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
+  if (typeof preparaInq === 'function') preparaInq();
 }
 
 // ---------------------------------------------------------------- ricerca (Esri World Geocoder, riserva OpenStreetMap Nominatim)
@@ -792,25 +794,58 @@ $('copia-dati').onclick = async () => {
     avviso('Dati copiati senza lo studio dell\'intorno, ancora in corso: aspetta qualche secondo e ripremi.');
     datiCompleti().then(x => avviso(x.studio_intorno && !x.studio_intorno.errore ? 'Studio dell\'intorno pronto: premi di nuovo "Copia dati".' : 'Studio dell\'intorno non riuscito: Claude farà le ricerche sul web. I dati copiati vanno bene.'));
   } else avviso('Dati copiati: incollali nella chat con Claude (Ctrl+V).');
+  esitoTasto('copia-dati', 'Copiati ✓ ora incollali in Claude (Ctrl+V)', 6000);
 };
+// L'inquadramento si prepara in anticipo, appena la vista resta ferma: al clic la copia è immediata e finisce prima che
+// l'utente passi alla chat. Prima veniva preparato al clic e, se si incollava subito, negli appunti c'era ancora la copia precedente.
+let inqPronto = { chiave: '', promessa: null }, inqTimer = null;
+function chiaveInq() {
+  const c = centro(); if (!c) return '';
+  return [map.getCenter().lat.toFixed(6), map.getCenter().lng.toFixed(6), map.getZoom(), map.getSize().x, map.getSize().y, $('fondo').value, $('nome').value,
+    c.lat.toFixed(6), c.lng.toFixed(6), chiuso ? vertici.map(v => v.lat.toFixed(6) + ',' + v.lng.toFixed(6)).join(';') : '', cerchiScelti().map(x => x.id).join(',')].join('|');
+}
+function preparaInq() {
+  clearTimeout(inqTimer);
+  inqTimer = setTimeout(() => {
+    if (document.body.classList.contains('estratto')) return;
+    const k = chiaveInq(); if (!k || k === inqPronto.chiave) return;
+    const pr = inquadramento(); pr.catch(() => {});
+    inqPronto = { chiave: k, promessa: pr };
+  }, 1200);
+}
+map.on('moveend zoomend', preparaInq);
+['fondo', 'nome'].forEach(id => $(id).addEventListener('change', preparaInq));
+$('cerchi-voci').addEventListener('change', preparaInq);
+// esito scritto sul pulsante stesso, così si vede anche con il pannello scorso
+function esitoTasto(id, testo, ms) {
+  const b = $(id); if (!b.dataset.testo) b.dataset.testo = b.textContent;
+  b.textContent = testo; clearTimeout(b._t);
+  if (ms) b._t = setTimeout(() => { b.textContent = b.dataset.testo; }, ms);
+}
 $('copia-img').onclick = async () => {
   if (!centro()) return;
-  avviso('Preparo l\'inquadramento…'); $('copia-img').disabled = true;
+  const k = chiaveInq(), pronta = inqPronto.chiave === k && inqPronto.promessa;
+  const immagine = pronta || inquadramento();
+  if (!pronta) { immagine.catch(() => {}); inqPronto = { chiave: k, promessa: immagine }; }
+  esitoTasto('copia-img', pronta ? 'Copio…' : 'Preparo l\'immagine, non cambiare finestra…'); $('copia-img').disabled = true;
+  avviso('Preparo l\'inquadramento: aspetta "Copiato" prima di incollare.');
   try {
     // la promessa va passata subito a ClipboardItem: così la copia resta legata al clic anche se l'immagine richiede qualche secondo
     if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('copia di immagini non disponibile');
-    const copia = navigator.clipboard.write([new ClipboardItem({ 'image/png': inquadramento() })]);
+    const copia = navigator.clipboard.write([new ClipboardItem({ 'image/png': immagine })]);
     // se la copia resta in sospeso (permesso negato in silenzio da alcune viste), dopo 12 secondi passo alla riserva
     await Promise.race([copia, new Promise((_, no) => setTimeout(() => no(new Error('copia bloccata')), 12000))]);
+    esitoTasto('copia-img', 'Copiato ✓ ora incollalo in Claude (Ctrl+V)', 6000);
     avviso('Inquadramento copiato: incollalo nella chat con Claude (Ctrl+V).');
   } catch (e) {
-    // riserva: se il browser o la vista non permettono di copiare immagini, la scarico subito
+    // riserva: se il browser o la vista non permettono di copiare immagini (anche perché si è cambiata finestra), la scarico
     console.warn('copia immagine:', e);
     try {
-      const blob = await inquadramento();
+      const blob = await immagine;
       scarica(blob, raccogli().immagine);
-      avviso('Questo browser non mi lascia copiare l\'immagine (' + (e.name || e.message || e) + '): l\'ho scaricata, trascinala nella chat con Claude.');
-    } catch (e2) { avviso('Inquadramento non riuscito (' + (e2.message || e2) + '): cambia fondo o zoom e riprova.'); }
+      esitoTasto('copia-img', 'Non copiato: immagine scaricata', 6000);
+      avviso('Non sono riuscito a copiare l\'immagine (' + (e.name || e.message || e) + '): l\'ho scaricata, trascinala nella chat con Claude. Se avevi cambiato finestra, riprova restando sulla mappa finché il pulsante dice "Copiato".');
+    } catch (e2) { esitoTasto('copia-img', 'Inquadramento non riuscito', 6000); avviso('Inquadramento non riuscito (' + (e2.message || e2) + '): cambia fondo o zoom e riprova.'); }
   }
   $('copia-img').disabled = false;
 };
