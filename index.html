@@ -135,8 +135,8 @@ button:disabled{opacity:.4;cursor:default}
 
   <section>
     <div class="eti">Catasto <i id="cat-et"></i></div>
-    <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="si legge da solo"></label><label>Particelle<input type="text" id="cat-plle" placeholder="si leggono da sole"></label></div>
-    <div class="nota" id="cat-nota">Foglio e particelle si leggono da soli dalla cartografia dell'Agenzia delle Entrate quando segni il punto o chiudi il lotto (con il lotto: tutte le particelle toccate). Puoi correggerli a mano.</div>
+    <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="es. 12"></label><label>Particelle<input type="text" id="cat-plle" placeholder="es. 45, 46"></label></div>
+    <div class="nota">Scrivi foglio e particelle del lotto, se li conosci: entrano nei dati per Claude. Per leggerli, spunta "Mostra le particelle sulla mappa" e apri la scheda catastale del punto (Mappe · Label = foglio, Particelle · Label = particella).</div>
     <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle sulla mappa</label>
     <div id="catasto-box">
       <button type="button" id="cat-leggi" disabled>Apri la scheda catastale del punto</button>
@@ -225,102 +225,11 @@ function mostraCatasto() {
   $('catasto-box').classList.toggle('on', on);
   if (on && !map.hasLayer(catasto)) catasto.addTo(map);
   if (!on && map.hasLayer(catasto)) map.removeLayer(catasto);
-  if (!catStato) $('cat-et').textContent = on && map.getZoom() < 16 ? 'avvicinati per vederlo' : '';
+  $('cat-et').textContent = on && map.getZoom() < 16 ? 'avvicinati per vederlo' : '';
 }
 $('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map.getZoom() < 16) map.setZoom(17); };
 map.on('zoomend', mostraCatasto);
 $('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
-
-// ---------------------------------------------------------------- lettura automatica di foglio e particelle
-// Il WMS dell'Agenzia non lascia leggere le risposte a una pagina web (niente CORS): la lettura passa da un piccolo
-// inoltro DOMUS (cartella inoltro-catasto/ del repository) che interroga solo quel servizio e aggiunge il permesso.
-// Se l'inoltro non è configurato o non risponde, i campi restano da compilare a mano.
-const CATASTO_INOLTRO = '';
-let catStato = '', catDati = null, catChiave = '', catTimer = null, catPromessa = null, catModificato = false;
-// riferimento nazionale "I628_092300.5": comune (4), sezione (1, "_" = nessuna), foglio (4), allegato (1), sviluppo (1), "." particella
-function leggiRif(rif) {
-  const m = /^([A-Z]\d{3})([A-Z0-9_])(\d{4})([A-Z0-9])([A-Z0-9])(?:\.(.+))?$/.exec(rif || '');
-  if (!m) return null;
-  return { comune: m[1], sezione: m[2] === '_' ? '' : m[2], foglio: String(+m[3]) + (m[4] !== '0' ? m[4] : ''), particella: m[6] || '' };
-}
-function leggiRisposta(html) {
-  const doc = new DOMParser().parseFromString(html, 'text/html'), out = { foglio: '', particelle: [] };
-  doc.querySelectorAll('table').forEach(t => {
-    const titolo = (t.querySelector('th') || {}).textContent || '', v = {};
-    t.querySelectorAll('tr').forEach(tr => { const th = tr.querySelector('th'), td = tr.querySelector('td'); if (th && td) v[th.textContent.trim()] = td.textContent.trim(); });
-    if (/CadastralZoning/.test(titolo)) { const r = leggiRif(v.NationalCadastralZoningReference); out.foglio = v.Label || (r && r.foglio) || ''; if (r) { out.comune = r.comune; out.sezione = r.sezione; } }
-    if (/CadastralParcel/.test(titolo)) { const r = leggiRif(v.NationalCadastralReference); out.particelle.push({ particella: v.Label || (r && r.particella) || '', rif: v.NationalCadastralReference || '', foglio: r ? r.foglio : '', comune: r ? r.comune : '', sezione: r ? r.sezione : '' }); }
-  });
-  return out;
-}
-async function interroga(ll) {
-  const r = await fetch(`${CATASTO_INOLTRO}?lat=${ll.lat.toFixed(7)}&lng=${ll.lng.toFixed(7)}`);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return leggiRisposta(await r.text());
-}
-function dentro(p, poli) {
-  let d = false;
-  for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) {
-    const a = poli[i], b = poli[j];
-    if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lng < (b.lng - a.lng) * (p.lat - a.lat) / (b.lat - a.lat) + a.lng) d = !d;
-  }
-  return d;
-}
-// punti da interrogare: il punto, oppure con il lotto i vertici (appena dentro), il centro e una griglia di punti interni
-function puntiCatasto() {
-  const c = centro();
-  if (!chiuso) return c ? [c] : [];
-  const b = L.latLngBounds(vertici), ce = b.getCenter(), pts = [];
-  vertici.forEach(v => pts.push(L.latLng(v.lat + (ce.lat - v.lat) * .04, v.lng + (ce.lng - v.lng) * .04)));
-  if (dentro(ce, vertici)) pts.push(ce);
-  if (punto && dentro(punto.getLatLng(), vertici)) pts.push(punto.getLatLng());
-  const n = 7;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const p = L.latLng(b.getSouth() + (i + .5) / n * (b.getNorth() - b.getSouth()), b.getWest() + (j + .5) / n * (b.getEast() - b.getWest()));
-    if (dentro(p, vertici)) pts.push(p);
-  }
-  return pts.slice(0, 60);
-}
-async function leggiCatasto(pts) {
-  const trovate = new Map(), fogli = new Map(); let comune = '', sezione = '', errori = 0;
-  for (let i = 0; i < pts.length; i += 4) {
-    const parte = await Promise.all(pts.slice(i, i + 4).map(p => interroga(p).catch(() => { errori++; return null; })));
-    parte.forEach(x => {
-      if (!x) return;
-      if (x.foglio) fogli.set(x.foglio, true);
-      comune = comune || x.comune || ''; sezione = sezione || x.sezione || '';
-      x.particelle.forEach(p => { if (p.particella && !trovate.has(p.rif || p.particella)) trovate.set(p.rif || p.particella, { ...p, foglio: p.foglio || x.foglio }); });
-    });
-  }
-  if (!trovate.size && errori) throw new Error('servizio non raggiungibile');
-  const elenco = [...trovate.values()].sort((a, b) => (+a.foglio - +b.foglio) || a.particella.localeCompare(b.particella, 'it', { numeric: true }));
-  return { comune_catastale: comune || (elenco[0] && elenco[0].comune) || '', sezione, fogli: [...new Set(elenco.map(p => p.foglio).concat([...fogli.keys()]))].filter(Boolean), particelle: elenco, punti_interrogati: pts.length };
-}
-function scriviCatasto() {
-  if (!catDati || catModificato) return;
-  $('cat-foglio').value = catDati.fogli.join(', ');
-  const piu = catDati.fogli.length > 1;
-  $('cat-plle').value = catDati.particelle.map(p => piu ? `${p.foglio}/${p.particella}` : p.particella).join(', ');
-}
-function avviaCatasto() {
-  clearTimeout(catTimer);
-  if (!CATASTO_INOLTRO) { $('cat-nota').textContent = 'Lettura automatica non attiva: scrivi foglio e particelle (il pulsante sotto apre la scheda catastale del punto).'; return; }
-  const pts = puntiCatasto();
-  if (!pts.length) { catDati = null; catChiave = ''; catPromessa = null; catStato = ''; $('cat-et').textContent = ''; return; }
-  const chiave = pts.map(p => p.lat.toFixed(6) + ',' + p.lng.toFixed(6)).join(';');
-  if (chiave === catChiave) return;
-  if (!chiuso && vertici.length) return;          // lotto in corso di disegno: aspetto che si chiuda
-  catTimer = setTimeout(() => {
-    catChiave = chiave; catDati = null; catModificato = false; catStato = 'in corso'; $('cat-et').textContent = 'lettura in corso…';
-    catPromessa = leggiCatasto(pts).then(r => {
-      if (catChiave !== chiave) return r;
-      catDati = r; catStato = 'letto'; scriviCatasto();
-      $('cat-et').textContent = r.particelle.length ? `letto · ${r.particelle.length} particell${r.particelle.length > 1 ? 'e' : 'a'}` : 'nessuna particella trovata';
-      return r;
-    }).catch(e => { if (catChiave === chiave) { catStato = 'non riuscito'; catChiave = ''; $('cat-et').textContent = 'lettura non riuscita: scrivili a mano'; } return null; });
-  }, 700);
-}
-['cat-foglio', 'cat-plle'].forEach(id => $(id).addEventListener('input', () => { catModificato = true; }));
 setFondo($('fondo').value);
 $('fondo').onchange = e => setFondo(e.target.value);
 
@@ -466,7 +375,6 @@ function aggiorna() {
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
   ['esporta', 'copia-dati', 'copia-img', 'cat-leggi'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
-  if (typeof avviaCatasto === 'function') avviaCatasto();
 }
 
 // ---------------------------------------------------------------- ricerca (Esri World Geocoder, riserva OpenStreetMap Nominatim)
@@ -610,16 +518,11 @@ function raccogli() {
 }
 function datiCatasto() {
   const f = $('cat-foglio').value.trim(), pl = $('cat-plle').value.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean);
-  const auto = catDati && !catModificato;
-  return { foglio: f, particelle: pl, comune_catastale: catDati ? catDati.comune_catastale : '', sezione: catDati ? catDati.sezione : '',
-    letto_da: auto ? `cartografia dell'Agenzia delle Entrate, ${catDati.punti_interrogati} punti ${chiuso ? 'del lotto' : ''}`.trim() : f || pl.length ? 'scritto a mano nella mappa' : '',
-    dettaglio: auto ? catDati.particelle.map(p => ({ foglio: p.foglio, particella: p.particella, riferimento: p.rif })) : [],
-    stato: catStato || (f || pl.length ? 'a mano' : 'non letto'), fonte: 'Agenzia delle Entrate, cartografia catastale WMS (CC BY 4.0)' };
+  return { foglio: f, particelle: pl, scritto_a_mano: !!(f || pl.length), fonte: 'scritti a mano nella mappa (cartografia catastale dell\'Agenzia delle Entrate)' };
 }
 function rigaCatasto(k) {
-  if (!k.foglio && !k.particelle.length) return 'Catasto: foglio e particelle non letti (lettura ' + k.stato + '): chiedili all\'utente o leggili dall\'estratto';
-  return `Catasto: Foglio ${k.foglio || '—'} · particelle ${k.particelle.join(', ') || '—'}` + (k.comune_catastale ? ` · comune catastale ${k.comune_catastale}${k.sezione ? ' sez. ' + k.sezione : ''}` : '') +
-    ` (${k.letto_da}; da verificare sull'estratto di mappa)`;
+  if (!k.foglio && !k.particelle.length) return 'Catasto: foglio e particelle non indicati nella mappa';
+  return `Catasto: Foglio ${k.foglio || '—'} · particelle ${k.particelle.join(', ') || '—'} (scritti a mano nella mappa; da verificare sull'estratto di mappa)`;
 }
 function testoPerClaude(d) {
   return ['DOMUS · LUOGO DEL PROGETTO (dalla mappa DOMUS)',

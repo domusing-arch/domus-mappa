@@ -10,10 +10,13 @@ Si apre da un link che contiene la località, per esempio:
 2. Si segna il punto o si disegna il lotto, si sceglie fondo e cerchi delle distanze.
    Il fondo di partenza è il satellite in bianco e nero; si può scegliere il satellite a colori,
    la mappa stradale o quella topografica (anche dal link con `&fondo=satc`, `chiara` o `topo`).
-   Con "Mostra le particelle catastali" compare il catasto dell'Agenzia delle Entrate: il pulsante
-   "Leggi foglio e particella del punto" apre la scheda del punto, e foglio e particelle scritti
-   nella pagina entrano nei dati per Claude. Il catasto si vede solo sulla mappa, non nell'immagine.
+   Nel riquadro Catasto si scrivono a mano foglio e particelle, che entrano nei dati per Claude; con
+   "Mostra le particelle sulla mappa" compare il catasto dell'Agenzia delle Entrate e il pulsante apre la
+   scheda catastale del punto. Il catasto si vede solo sulla mappa, non nell'immagine.
 3. "Copia dati e incollali in Claude" e "Copia inquadramento e incollalo in Claude" (oppure "scarica i due file").
+
+Se il link si apre dentro l'app Claude, la pagina non mostra la mappa ma il link da copiare in Chrome o Edge:
+lì copia di dati e immagini non funziona.
 
 La pagina non salva nulla: i dati restano nel browser di chi la usa.
 Mappe e ricerca indirizzi: servizi pubblici Esri (riserva: OpenStreetMap Nominatim).
