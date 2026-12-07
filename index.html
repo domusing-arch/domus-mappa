@@ -70,19 +70,33 @@ button:disabled{opacity:.4;cursor:default}
   try { dentro = window.self !== window.top; } catch (e) { dentro = true; }
   var locale = h === 'file:' || host === 'localhost' || host === '127.0.0.1';
   var altrove = !locale && host !== 'domusing-arch.github.io';
-  if (!dentro && !altrove) return;
+  // il browser integrato dell'app Claude si riconosce dal nome nel programma ("Claude/…"): lì copia di dati e immagini non va
+  var inClaude = /\bClaude\//.test(navigator.userAgent || '');
+  if (!dentro && !altrove && !inClaude) return;
   var dest = UFFICIALE + (location.hash || '');
-  // 1. provo a portare via la pagina da sola
-  try { window.top.location.href = dest; } catch (e) {}
+  // 1. provo a portare via la pagina da sola (non dentro l'app Claude: si riaprirebbe di nuovo lì)
+  if (!inClaude) try { window.top.location.href = dest; } catch (e) {}
   // 2. se resto qui, la mappa non si usa: solo il pulsante per il browser
   document.addEventListener('DOMContentLoaded', function () {
     var d = document.createElement('div');
     d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#111214;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;font:16px/1.5 Inter,Arial,sans-serif');
     d.innerHTML = '<div style="font:300 28px Inter Tight,Arial,sans-serif"><b style="color:#FF8000;font-weight:300">D</b>OMUS · mappa del luogo</div>' +
-      '<div style="max-width:440px">La mappa funziona solo nel browser. Premi il pulsante per aprirla.</div>' +
-      '<a id="vai-browser" href="' + dest.replace(/"/g, '%22') + '" target="_blank" rel="noopener" style="background:#FF8000;color:#fff;padding:14px 22px;text-decoration:none;font:500 13px JetBrains Mono,monospace;letter-spacing:.12em;text-transform:uppercase">Apri nel browser</a>' +
-      '<div style="font-size:12px;color:#9a968c;word-break:break-all;max-width:520px">' + dest.replace(/</g, '&lt;') + '</div>';
+      (inClaude
+        ? '<div style="max-width:480px">Questa finestra è dentro l\'app Claude: qui la mappa non riesce a copiare dati e immagini. Copia il link e incollalo nella barra degli indirizzi di Chrome o Edge.</div>' +
+          '<input id="link-mappa" readonly value="' + dest.replace(/"/g, '%22') + '" style="width:min(560px,90vw);padding:10px;font:12px JetBrains Mono,monospace;border:0">' +
+          '<button id="copia-link" style="background:#FF8000;color:#fff;border:0;padding:14px 22px;font:500 13px JetBrains Mono,monospace;letter-spacing:.12em;text-transform:uppercase;cursor:pointer">Copia il link</button>' +
+          '<div id="copia-esito" style="font-size:13px;color:#9a968c;min-height:18px"></div>'
+        : '<div style="max-width:440px">La mappa funziona solo nel browser. Premi il pulsante per aprirla.</div>' +
+          '<a id="vai-browser" href="' + dest.replace(/"/g, '%22') + '" target="_blank" rel="noopener" style="background:#FF8000;color:#fff;padding:14px 22px;text-decoration:none;font:500 13px JetBrains Mono,monospace;letter-spacing:.12em;text-transform:uppercase">Apri nel browser</a>' +
+          '<div style="font-size:12px;color:#9a968c;word-break:break-all;max-width:520px">' + dest.replace(/</g, '&lt;') + '</div>');
     document.body.appendChild(d);
+    var b = document.getElementById('copia-link');
+    if (b) b.onclick = function () {
+      var i = document.getElementById('link-mappa'), e = document.getElementById('copia-esito');
+      var ok = function () { e.textContent = 'Link copiato: aprilo in Chrome o Edge (Ctrl+V nella barra degli indirizzi).'; };
+      var aMano = function () { i.focus(); i.select(); var r = false; try { r = document.execCommand('copy'); } catch (x) {} e.textContent = r ? 'Link copiato: aprilo in Chrome o Edge (Ctrl+V nella barra degli indirizzi).' : 'Il link è selezionato: premi Ctrl+C e incollalo in Chrome o Edge.'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(dest).then(ok, aMano); else aMano();
+    };
   });
 })();
 </script>
@@ -121,13 +135,14 @@ button:disabled{opacity:.4;cursor:default}
 
   <section>
     <div class="eti">Catasto <i id="cat-et"></i></div>
-    <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle catastali</label>
+    <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="si legge da solo"></label><label>Particelle<input type="text" id="cat-plle" placeholder="si leggono da sole"></label></div>
+    <div class="nota" id="cat-nota">Foglio e particelle si leggono da soli dalla cartografia dell'Agenzia delle Entrate quando segni il punto o chiudi il lotto (con il lotto: tutte le particelle toccate). Puoi correggerli a mano.</div>
+    <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle sulla mappa</label>
     <div id="catasto-box">
-      <button type="button" id="cat-leggi" disabled>Leggi foglio e particella del punto</button>
-      <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="es. 12"></label><label>Particelle<input type="text" id="cat-plle" placeholder="es. 45, 46"></label></div>
-      <div class="nota">Non serve compilare i campi: Claude legge da solo foglio e particella del punto dalla scheda dell'Agenzia delle Entrate. Se vuoi, il pulsante apre la scheda e puoi scriverli tu (Mappe · Label = foglio, Particelle · Label = particella). Le particelle si vedono da vicino e solo sulla mappa: non entrano nell'immagine esportata, per la brochure serve sempre l'estratto di mappa.</div>
-      <div class="nota">Fonte: Agenzia delle Entrate, cartografia catastale WMS, licenza CC BY 4.0.</div>
+      <button type="button" id="cat-leggi" disabled>Apri la scheda catastale del punto</button>
+      <div class="nota">Le particelle si vedono da vicino e solo sulla mappa: non entrano nell'immagine esportata. Per la brochure serve sempre l'estratto di mappa.</div>
     </div>
+    <div class="nota">Fonte: Agenzia delle Entrate, cartografia catastale WMS, licenza CC BY 4.0.</div>
   </section>
 
   <section>
@@ -210,11 +225,102 @@ function mostraCatasto() {
   $('catasto-box').classList.toggle('on', on);
   if (on && !map.hasLayer(catasto)) catasto.addTo(map);
   if (!on && map.hasLayer(catasto)) map.removeLayer(catasto);
-  $('cat-et').textContent = on && map.getZoom() < 16 ? 'avvicinati per vederlo' : '';
+  if (!catStato) $('cat-et').textContent = on && map.getZoom() < 16 ? 'avvicinati per vederlo' : '';
 }
 $('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map.getZoom() < 16) map.setZoom(17); };
 map.on('zoomend', mostraCatasto);
 $('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
+
+// ---------------------------------------------------------------- lettura automatica di foglio e particelle
+// Il WMS dell'Agenzia non lascia leggere le risposte a una pagina web (niente CORS): la lettura passa da un piccolo
+// inoltro DOMUS (cartella inoltro-catasto/ del repository) che interroga solo quel servizio e aggiunge il permesso.
+// Se l'inoltro non è configurato o non risponde, i campi restano da compilare a mano.
+const CATASTO_INOLTRO = '';
+let catStato = '', catDati = null, catChiave = '', catTimer = null, catPromessa = null, catModificato = false;
+// riferimento nazionale "I628_092300.5": comune (4), sezione (1, "_" = nessuna), foglio (4), allegato (1), sviluppo (1), "." particella
+function leggiRif(rif) {
+  const m = /^([A-Z]\d{3})([A-Z0-9_])(\d{4})([A-Z0-9])([A-Z0-9])(?:\.(.+))?$/.exec(rif || '');
+  if (!m) return null;
+  return { comune: m[1], sezione: m[2] === '_' ? '' : m[2], foglio: String(+m[3]) + (m[4] !== '0' ? m[4] : ''), particella: m[6] || '' };
+}
+function leggiRisposta(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), out = { foglio: '', particelle: [] };
+  doc.querySelectorAll('table').forEach(t => {
+    const titolo = (t.querySelector('th') || {}).textContent || '', v = {};
+    t.querySelectorAll('tr').forEach(tr => { const th = tr.querySelector('th'), td = tr.querySelector('td'); if (th && td) v[th.textContent.trim()] = td.textContent.trim(); });
+    if (/CadastralZoning/.test(titolo)) { const r = leggiRif(v.NationalCadastralZoningReference); out.foglio = v.Label || (r && r.foglio) || ''; if (r) { out.comune = r.comune; out.sezione = r.sezione; } }
+    if (/CadastralParcel/.test(titolo)) { const r = leggiRif(v.NationalCadastralReference); out.particelle.push({ particella: v.Label || (r && r.particella) || '', rif: v.NationalCadastralReference || '', foglio: r ? r.foglio : '', comune: r ? r.comune : '', sezione: r ? r.sezione : '' }); }
+  });
+  return out;
+}
+async function interroga(ll) {
+  const r = await fetch(`${CATASTO_INOLTRO}?lat=${ll.lat.toFixed(7)}&lng=${ll.lng.toFixed(7)}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return leggiRisposta(await r.text());
+}
+function dentro(p, poli) {
+  let d = false;
+  for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) {
+    const a = poli[i], b = poli[j];
+    if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lng < (b.lng - a.lng) * (p.lat - a.lat) / (b.lat - a.lat) + a.lng) d = !d;
+  }
+  return d;
+}
+// punti da interrogare: il punto, oppure con il lotto i vertici (appena dentro), il centro e una griglia di punti interni
+function puntiCatasto() {
+  const c = centro();
+  if (!chiuso) return c ? [c] : [];
+  const b = L.latLngBounds(vertici), ce = b.getCenter(), pts = [];
+  vertici.forEach(v => pts.push(L.latLng(v.lat + (ce.lat - v.lat) * .04, v.lng + (ce.lng - v.lng) * .04)));
+  if (dentro(ce, vertici)) pts.push(ce);
+  if (punto && dentro(punto.getLatLng(), vertici)) pts.push(punto.getLatLng());
+  const n = 7;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const p = L.latLng(b.getSouth() + (i + .5) / n * (b.getNorth() - b.getSouth()), b.getWest() + (j + .5) / n * (b.getEast() - b.getWest()));
+    if (dentro(p, vertici)) pts.push(p);
+  }
+  return pts.slice(0, 60);
+}
+async function leggiCatasto(pts) {
+  const trovate = new Map(), fogli = new Map(); let comune = '', sezione = '', errori = 0;
+  for (let i = 0; i < pts.length; i += 4) {
+    const parte = await Promise.all(pts.slice(i, i + 4).map(p => interroga(p).catch(() => { errori++; return null; })));
+    parte.forEach(x => {
+      if (!x) return;
+      if (x.foglio) fogli.set(x.foglio, true);
+      comune = comune || x.comune || ''; sezione = sezione || x.sezione || '';
+      x.particelle.forEach(p => { if (p.particella && !trovate.has(p.rif || p.particella)) trovate.set(p.rif || p.particella, { ...p, foglio: p.foglio || x.foglio }); });
+    });
+  }
+  if (!trovate.size && errori) throw new Error('servizio non raggiungibile');
+  const elenco = [...trovate.values()].sort((a, b) => (+a.foglio - +b.foglio) || a.particella.localeCompare(b.particella, 'it', { numeric: true }));
+  return { comune_catastale: comune || (elenco[0] && elenco[0].comune) || '', sezione, fogli: [...new Set(elenco.map(p => p.foglio).concat([...fogli.keys()]))].filter(Boolean), particelle: elenco, punti_interrogati: pts.length };
+}
+function scriviCatasto() {
+  if (!catDati || catModificato) return;
+  $('cat-foglio').value = catDati.fogli.join(', ');
+  const piu = catDati.fogli.length > 1;
+  $('cat-plle').value = catDati.particelle.map(p => piu ? `${p.foglio}/${p.particella}` : p.particella).join(', ');
+}
+function avviaCatasto() {
+  clearTimeout(catTimer);
+  if (!CATASTO_INOLTRO) { $('cat-nota').textContent = 'Lettura automatica non attiva: scrivi foglio e particelle (il pulsante sotto apre la scheda catastale del punto).'; return; }
+  const pts = puntiCatasto();
+  if (!pts.length) { catDati = null; catChiave = ''; catPromessa = null; catStato = ''; $('cat-et').textContent = ''; return; }
+  const chiave = pts.map(p => p.lat.toFixed(6) + ',' + p.lng.toFixed(6)).join(';');
+  if (chiave === catChiave) return;
+  if (!chiuso && vertici.length) return;          // lotto in corso di disegno: aspetto che si chiuda
+  catTimer = setTimeout(() => {
+    catChiave = chiave; catDati = null; catModificato = false; catStato = 'in corso'; $('cat-et').textContent = 'lettura in corso…';
+    catPromessa = leggiCatasto(pts).then(r => {
+      if (catChiave !== chiave) return r;
+      catDati = r; catStato = 'letto'; scriviCatasto();
+      $('cat-et').textContent = r.particelle.length ? `letto · ${r.particelle.length} particell${r.particelle.length > 1 ? 'e' : 'a'}` : 'nessuna particella trovata';
+      return r;
+    }).catch(e => { if (catChiave === chiave) { catStato = 'non riuscito'; catChiave = ''; $('cat-et').textContent = 'lettura non riuscita: scrivili a mano'; } return null; });
+  }, 700);
+}
+['cat-foglio', 'cat-plle'].forEach(id => $(id).addEventListener('input', () => { catModificato = true; }));
 setFondo($('fondo').value);
 $('fondo').onchange = e => setFondo(e.target.value);
 
@@ -360,6 +466,7 @@ function aggiorna() {
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
   ['esporta', 'copia-dati', 'copia-img', 'cat-leggi'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
+  if (typeof avviaCatasto === 'function') avviaCatasto();
 }
 
 // ---------------------------------------------------------------- ricerca (Esri World Geocoder, riserva OpenStreetMap Nominatim)
@@ -497,9 +604,22 @@ function raccogli() {
     luogo_brochure: [luogo.indirizzo, luogo.comune && `${luogo.comune}${luogo.provincia ? ` (${luogo.provincia})` : ''}`].filter(Boolean).join(' · '),
     lotto: chiuso ? vertici.map(v => [+v.lat.toFixed(6), +v.lng.toFixed(6)]) : null, area_lotto_mq_circa: chiuso ? Math.round(areaMq(vertici)) : null,
     raggi_km: raggi(), cerchi: cerchiScelti().map(x => ({ km: x.km, significato: x.et + (x.nota ? ` (${x.nota})` : '') })), fondo: $('fondo').value, zoom: map.getZoom(), link_google_maps: `https://www.google.com/maps?q=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`,
-    catasto: { foglio: $('cat-foglio').value.trim(), particelle: $('cat-plle').value.trim(), fonte: 'Agenzia delle Entrate, cartografia catastale WMS (CC BY 4.0)', verifica_punto: urlCatastoPunto(c) },
+    catasto: datiCatasto(),
     immagine: `DOMUS_inquadramento_${slug()}.png`, creato: new Date().toISOString(),
   };
+}
+function datiCatasto() {
+  const f = $('cat-foglio').value.trim(), pl = $('cat-plle').value.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean);
+  const auto = catDati && !catModificato;
+  return { foglio: f, particelle: pl, comune_catastale: catDati ? catDati.comune_catastale : '', sezione: catDati ? catDati.sezione : '',
+    letto_da: auto ? `cartografia dell'Agenzia delle Entrate, ${catDati.punti_interrogati} punti ${chiuso ? 'del lotto' : ''}`.trim() : f || pl.length ? 'scritto a mano nella mappa' : '',
+    dettaglio: auto ? catDati.particelle.map(p => ({ foglio: p.foglio, particella: p.particella, riferimento: p.rif })) : [],
+    stato: catStato || (f || pl.length ? 'a mano' : 'non letto'), fonte: 'Agenzia delle Entrate, cartografia catastale WMS (CC BY 4.0)' };
+}
+function rigaCatasto(k) {
+  if (!k.foglio && !k.particelle.length) return 'Catasto: foglio e particelle non letti (lettura ' + k.stato + '): chiedili all\'utente o leggili dall\'estratto';
+  return `Catasto: Foglio ${k.foglio || '—'} · particelle ${k.particelle.join(', ') || '—'}` + (k.comune_catastale ? ` · comune catastale ${k.comune_catastale}${k.sezione ? ' sez. ' + k.sezione : ''}` : '') +
+    ` (${k.letto_da}; da verificare sull'estratto di mappa)`;
 }
 function testoPerClaude(d) {
   return ['DOMUS · LUOGO DEL PROGETTO (dalla mappa DOMUS)',
@@ -510,8 +630,7 @@ function testoPerClaude(d) {
     `Comune: ${d.comune || '—'}${d.provincia ? ` (${d.provincia})` : ''}${d.regione ? ` · ${d.regione}` : ''}`,
     `Area del lotto disegnato: ${d.area_lotto_mq_circa ? 'circa ' + fmt(d.area_lotto_mq_circa) + ' mq (indicativa)' : 'lotto non disegnato'}`,
     d.lotto ? `Vertici del lotto: ${d.lotto.map(p => p.join(',')).join(' ; ')}` : '',
-    d.catasto.foglio || d.catasto.particelle ? `Catasto (dalla mappa, da verificare sull'estratto): Foglio ${d.catasto.foglio || '—'} · mappali ${d.catasto.particelle || '—'}` : 'Catasto: foglio e particelle non indicati nella mappa: Claude li legge dalla scheda del punto',
-    `Scheda catastale del punto (Agenzia delle Entrate): ${d.catasto.verifica_punto}`,
+    rigaCatasto(d.catasto),
     `Cerchi delle distanze: ${d.cerchi.length ? d.cerchi.map(x => x.significato).join('; ') : 'nessuno'} · fondo ${d.fondo} · zoom ${d.zoom}`,
     `Google Maps: ${d.link_google_maps}`, ...testoStudio(d.studio_intorno), '', '```json', JSON.stringify(d), '```'].filter((x, i, a) => x !== '' || (a[i + 1] || '').startsWith('STUDIO') || (a[i + 1] || '').startsWith('Studio')).join('\n');
 }
