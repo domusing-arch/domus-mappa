@@ -125,7 +125,7 @@ button:disabled{opacity:.4;cursor:default}
     <div id="catasto-box">
       <button type="button" id="cat-leggi" disabled>Leggi foglio e particella del punto</button>
       <div class="riga"><label>Foglio<input type="text" id="cat-foglio" placeholder="es. 12"></label><label>Particelle<input type="text" id="cat-plle" placeholder="es. 45, 46"></label></div>
-      <div class="nota">Il pulsante apre la scheda dell'Agenzia delle Entrate per il punto: riporta qui foglio (Mappe · Label) e particella (Particelle · Label). Le particelle si vedono da vicino e solo sulla mappa: non entrano nell'immagine esportata, per la brochure serve sempre l'estratto di mappa.</div>
+      <div class="nota">Non serve compilare i campi: Claude legge da solo foglio e particella del punto dalla scheda dell'Agenzia delle Entrate. Se vuoi, il pulsante apre la scheda e puoi scriverli tu (Mappe · Label = foglio, Particelle · Label = particella). Le particelle si vedono da vicino e solo sulla mappa: non entrano nell'immagine esportata, per la brochure serve sempre l'estratto di mappa.</div>
       <div class="nota">Fonte: Agenzia delle Entrate, cartografia catastale WMS, licenza CC BY 4.0.</div>
     </div>
   </section>
@@ -510,7 +510,8 @@ function testoPerClaude(d) {
     `Comune: ${d.comune || '—'}${d.provincia ? ` (${d.provincia})` : ''}${d.regione ? ` · ${d.regione}` : ''}`,
     `Area del lotto disegnato: ${d.area_lotto_mq_circa ? 'circa ' + fmt(d.area_lotto_mq_circa) + ' mq (indicativa)' : 'lotto non disegnato'}`,
     d.lotto ? `Vertici del lotto: ${d.lotto.map(p => p.join(',')).join(' ; ')}` : '',
-    d.catasto.foglio || d.catasto.particelle ? `Catasto (dalla mappa, da verificare sull'estratto): Foglio ${d.catasto.foglio || '—'} · mappali ${d.catasto.particelle || '—'}` : 'Catasto: foglio e particelle non indicati nella mappa',
+    d.catasto.foglio || d.catasto.particelle ? `Catasto (dalla mappa, da verificare sull'estratto): Foglio ${d.catasto.foglio || '—'} · mappali ${d.catasto.particelle || '—'}` : 'Catasto: foglio e particelle non indicati nella mappa: Claude li legge dalla scheda del punto',
+    `Scheda catastale del punto (Agenzia delle Entrate): ${d.catasto.verifica_punto}`,
     `Cerchi delle distanze: ${d.cerchi.length ? d.cerchi.map(x => x.significato).join('; ') : 'nessuno'} · fondo ${d.fondo} · zoom ${d.zoom}`,
     `Google Maps: ${d.link_google_maps}`, ...testoStudio(d.studio_intorno), '', '```json', JSON.stringify(d), '```'].filter((x, i, a) => x !== '' || (a[i + 1] || '').startsWith('STUDIO') || (a[i + 1] || '').startsWith('Studio')).join('\n');
 }
