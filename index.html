@@ -10,7 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
 /* Strumento DOMUS: si apre nel browser (doppio clic sul file), si sceglie il luogo e si esportano dati e inquadramento per la brochure A3. */
-:root{--cat-ombra:grayscale(1) contrast(4) blur(2.2px) brightness(.62) contrast(5);--cat-scuro:grayscale(1) invert(1) brightness(1.4) contrast(3) brightness(.62) sepia(1) saturate(2.2) hue-rotate(-18deg) brightness(.88);--cat-chiaro:grayscale(1) brightness(1.12) contrast(1.6) invert(1) brightness(.5) sepia(1) saturate(3) hue-rotate(180deg) invert(1);--bianco:#fff;--carta:#F5F3EF;--ink:#15161A;--tenue:#6C6860;--linea:#E2DED6;--arancio:#FF8000;--arancio-t:#C25F00;--nero:#111214;
+:root{--cat-scuro:grayscale(1) invert(1) contrast(8) brightness(.62) sepia(1) saturate(2.2) hue-rotate(-18deg) brightness(.88);--cat-chiaro:grayscale(1) invert(1) contrast(8) brightness(.5) sepia(1) saturate(3) hue-rotate(180deg) invert(1);--bianco:#fff;--carta:#F5F3EF;--ink:#15161A;--tenue:#6C6860;--linea:#E2DED6;--arancio:#FF8000;--arancio-t:#C25F00;--nero:#111214;
   --titoli:'Inter Tight',Inter,Arial,sans-serif;--testo:Inter,Arial,sans-serif;--mono:'JetBrains Mono',Consolas,monospace}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -58,17 +58,16 @@ button:disabled{opacity:.4;cursor:default}
 #catasto-box{display:none;flex-direction:column;gap:8px}#catasto-box.on{display:flex}
 .riga label{display:flex;flex-direction:column;gap:2px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
 /* catasto: le particelle hanno un fondo color crema; lo tolgo e lascio solo linee e numeri */
-/* linee e numeri in arancio spento (diverso dall'arancio acceso del lotto), colorati solo con filtri: dove il catasto non disegna nulla (strade, acque) resta trasparente */
+/* solo linee e numeri, in arancio spento (diverso dall'arancio acceso del lotto): ogni campitura del catasto (particelle, strade, acque) viene tolta con una soglia e resta trasparente */
 .leaflet-catasto-pane.chiaro{mix-blend-mode:multiply}.leaflet-catasto-pane.chiaro img{filter:var(--cat-chiaro)}
 .leaflet-catasto-pane.scuro{mix-blend-mode:screen}.leaflet-catasto-pane.scuro img{filter:var(--cat-scuro)}
 
-.leaflet-catasto-pane,.leaflet-catombra-pane{transition:opacity .15s}
-.leaflet-catombra-pane{filter:var(--cat-ombra);mix-blend-mode:multiply}.leaflet-catombra-pane.chiaro{display:none}
+.leaflet-catasto-pane{transition:opacity .15s}
 .cat-tessera{overflow:hidden;isolation:isolate}
 .cat-tessera img{position:absolute;max-width:none;max-height:none;pointer-events:none;user-select:none}
 #cat-stato{font-style:normal;color:var(--tenue);font-size:11px}
 #cat-regola{display:none;align-items:center;gap:8px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
-body.cat-on.fondo-scuro #cat-regola{display:flex}#cat-regola input{flex:1;accent-color:var(--arancio)}
+body.cat-on #cat-regola{display:flex}#cat-regola input{flex:1;accent-color:var(--arancio)}
 /* copia dell'inquadramento con il catasto: la pagina fotografa la mappa così com'è, con nord e scala e senza i tasti dello zoom */
 #cat-nord{display:none;position:absolute;z-index:500;right:18px;top:14px;pointer-events:none;text-align:center;font:500 14px var(--mono)}
 body.cattura #cat-nord{display:block}
@@ -144,7 +143,7 @@ body.cattura .leaflet-control-zoom{display:none}
       <select id="fondo"><option value="sat">Satellite in bianco e nero</option><option value="satc">Satellite a colori</option><option value="chiara">Mappa stradale</option><option value="topo">Mappa topografica</option></select>
     </div>
     <label class="spunta"><input type="checkbox" id="catasto"> Mostra le particelle sulla mappa <i id="cat-stato"></i></label>
-    <div id="cat-regola"><label for="cat-int">Alone scuro</label><input type="range" id="cat-int" min="0" max="100" step="5" value="60" title="Regola solo l'alone scuro attorno a linee e numeri; le particelle restano piene"></div>
+    <div id="cat-regola"><label for="cat-int">Intensità mappali</label><input type="range" id="cat-int" min="20" max="100" step="5" value="100" title="Regola solo l'arancione dei mappali; il fondo non cambia"></div>
     <details class="tendina" id="cerchi-menu"><summary id="cerchi-titolo">Cerchi delle distanze</summary><div class="voci" id="cerchi-voci"></div></details>
     <div class="nota">L'inquadramento esportato è quello che vedi, in formato 4:3, con il lotto in arancio come nella brochure: in bianco e nero, oppure a colori se scegli "Satellite a colori".</div>
   </section>
@@ -216,8 +215,7 @@ function setFondo(k) {
   fondo.on('tileerror', () => { if (++errori === 6) $('stato').textContent = 'La mappa non si carica: prova un altro fondo o controlla la connessione.'; });
   fondo.on('tileload', () => { if (errori < 6) $('stato').textContent = ''; });
   fondo.getContainer && (fondo.getContainer().style.filter = f.colori ? 'none' : 'grayscale(1)');
-  document.body.classList.toggle('fondo-scuro', !!f.scuro);
-  ['catasto', 'catastoOmbra'].forEach(n => { if (map.getPane(n)) map.getPane(n).className = `leaflet-pane leaflet-${n === 'catasto' ? 'catasto' : 'catombra'}-pane ` + (f.scuro ? 'scuro' : 'chiaro'); });
+  if (map.getPane('catasto')) map.getPane('catasto').className = 'leaflet-pane leaflet-catasto-pane ' + (f.scuro ? 'scuro' : 'chiaro');
 }
 // fondo di partenza: satellite in bianco e nero (si può cambiare dal link con #fondo=satc|chiara|topo)
 const fondoLink = new URLSearchParams(location.hash.slice(1)).get('fondo');
@@ -225,7 +223,6 @@ $('fondo').value = FONDI[fondoLink] ? fondoLink : 'sat';
 // ---------------------------------------------------------------- catasto (Agenzia delle Entrate, WMS INSPIRE, CC BY 4.0)
 // il servizio non dà il permesso di leggere le immagini da un'altra pagina (niente CORS): il catasto si vede, ma non entra nell'immagine esportata
 const CATASTO = 'https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php';
-map.createPane('catastoOmbra').style.zIndex = 249;   // alone scuro sotto linee e numeri, per leggerli su qualunque fondo
 map.createPane('catasto').style.zIndex = 250;
 // tessere grandi (512 px) con un bordo in più richiesto al servizio e poi nascosto: meno richieste, niente numeri tagliati o doppi sui bordi
 const CAT_BORDO = 64;
@@ -246,7 +243,6 @@ const CatastoWMS = L.TileLayer.extend({
   },
 });
 const catasto = new CatastoWMS('', { pane: 'catasto', tileSize: 512, minZoom: 16, maxZoom: 21, maxNativeZoom: 21, keepBuffer: 3, updateWhenZooming: false, attribution: 'Catasto © Agenzia delle Entrate (CC BY 4.0)' });
-const catOmbra = new CatastoWMS('', { pane: 'catastoOmbra', tileSize: 512, minZoom: 16, maxZoom: 21, maxNativeZoom: 21, keepBuffer: 3, updateWhenZooming: false });   // stesse immagini: il browser le riusa
 let catCarica = false;
 catasto.on('loading', () => { catCarica = true; statoCatasto(); });
 catasto.on('load', () => { catCarica = false; statoCatasto(); });
@@ -261,15 +257,15 @@ function statoCatasto() {
 function mostraCatasto() {
   const on = $('catasto').checked;
   $('catasto-box').classList.toggle('on', on); document.body.classList.toggle('cat-on', on);
-  if (on && !map.hasLayer(catasto)) { catasto.addTo(map); catOmbra.addTo(map); }
-  if (!on && map.hasLayer(catasto)) { map.removeLayer(catasto); map.removeLayer(catOmbra); catCarica = false; }
+  if (on && !map.hasLayer(catasto)) catasto.addTo(map);
+  if (!on && map.hasLayer(catasto)) { map.removeLayer(catasto); catCarica = false; }
   statoCatasto();
 }
 $('catasto').onchange = () => { mostraCatasto(); if ($('catasto').checked && map.getZoom() < 16) map.setZoom(17); };
 map.on('zoomend', mostraCatasto);
-// il cursore regola solo l'alone scuro sotto il catasto; linee e numeri restano pieni
-const aloneCatasto = () => { map.getPane('catastoOmbra').style.opacity = $('cat-int').value / 100; };
-$('cat-int').oninput = aloneCatasto; aloneCatasto();
+// il cursore regola solo l'arancione dei mappali; il fondo non cambia
+const intensitaCatasto = () => { map.getPane('catasto').style.opacity = $('cat-int').value / 100; };
+$('cat-int').oninput = intensitaCatasto; intensitaCatasto();
 $('cat-leggi').onclick = () => { const c = centro(); if (c) window.open(urlCatastoPunto(c), '_blank', 'noopener'); };
 // Street View sul punto, in una nuova scheda: solo per guardare, non per la brochure
 $('streetview').onclick = () => { const c = centro(); if (c) window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`, '_blank', 'noopener'); };
