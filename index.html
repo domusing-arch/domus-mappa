@@ -278,11 +278,13 @@ function apriEstratto() {
      (f || pl) && `Foglio ${f || '—'} · particelle ${pl || '—'}`, 'Catasto: Agenzia delle Entrate (CC BY 4.0)']
       .filter(Boolean).map(x => `<div>${x.replace(/</g, '&lt;')}</div>`).join('');
   if (lotto) lotto.setStyle({ fillOpacity: .04, weight: 3 });
+  map.removeLayer(cerchi);                         // nell'estratto niente cerchi delle distanze
   document.body.classList.add('estratto'); scalaEstratto.addTo(map);
   setTimeout(() => { map.invalidateSize(); scegliSegno(segnoEstratto); }, 50);
 }
 function esciEstratto() {
   document.body.classList.remove('estratto'); scalaEstratto.remove();
+  cerchi.addTo(map);
   if (lotto) lotto.setStyle({ fillOpacity: .12, weight: 2.5 });
   if (lotto && !map.hasLayer(lotto)) lotto.addTo(map);
   if (punto && primaEstratto && primaEstratto.puntoAggiunto) { map.removeLayer(punto); punto = null; }
