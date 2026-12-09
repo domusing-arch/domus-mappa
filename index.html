@@ -55,6 +55,9 @@ button:disabled{opacity:.4;cursor:default}
 .tendina .tasti{display:flex;gap:6px;margin-top:4px}
 .tendina .tasti button{flex:1;font-size:12px;padding:4px}
 .spunta{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+.spunta small{color:var(--tenue);font-size:11px}
+.elab{display:grid;gap:5px}
+#riserva .voci{gap:8px}
 #catasto-box{display:none;flex-direction:column;gap:8px}#catasto-box.on{display:flex}
 .riga label{display:flex;flex-direction:column;gap:2px;font:400 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tenue)}
 /* catasto: le particelle hanno un fondo color crema; lo tolgo e lascio solo linee e numeri */
@@ -117,7 +120,12 @@ body.cattura .leaflet-control-zoom{display:none}
 
   <section>
     <div class="eti">1 · Progetto</div>
-    <input type="text" id="nome" placeholder="Nome del progetto (per i file)">
+    <input type="text" id="nome" placeholder="Nome dell'intervento">
+    <select id="tipo" title="Tipo di intervento: sceglie il template della brochure e le voci dello studio dell'intorno">
+      <option value="">Tipo di intervento…</option><option value="residenziale">Residenziale</option><option value="logistica">Logistica</option>
+      <option value="produttivo">Produttivo</option><option value="commerciale">Commerciale</option><option value="direzionale">Direzionale</option>
+      <option value="rigenerazione">Rigenerazione</option><option value="opere-pubbliche">Opere pubbliche</option>
+    </select>
   </section>
 
   <section>
@@ -151,7 +159,7 @@ body.cattura .leaflet-control-zoom{display:none}
     <div class="nota">Scrivi foglio e particelle del lotto, se li conosci: entrano nei dati per Claude. Per leggerli, spunta "Mostra le particelle sulla mappa" (sotto la scelta del fondo) e apri la scheda catastale del punto (Mappe · Label = foglio, Particelle · Label = particella).</div>
     <div id="catasto-box">
       <button type="button" id="cat-leggi" disabled>Apri la scheda catastale del punto</button>
-      <div class="nota">Le particelle si vedono da vicino (zoom 16 e oltre), sopra qualunque fondo. Il cursore "Intensità mappali" oltre il 100% ingrossa linee e numeri. Con la spunta accesa entrano anche nell'inquadramento copiato: il browser chiede di condividere questa scheda e la pagina fotografa la mappa. Per avere sia l'inquadramento sia la base catastale, copia una volta senza spunta e una volta con la spunta.</div>
+      <div class="nota">Le particelle si vedono da vicino (zoom 16 e oltre), sopra qualunque fondo. Il cursore "Intensità mappali" oltre il 100% ingrossa linee e numeri. Per averle nella brochure spunta "Base catastale" negli elaborati: Claude la prepara con la stessa vista e la stessa intensità.</div>
     </div>
     <div class="nota">Fonte: Agenzia delle Entrate, cartografia catastale WMS, licenza CC BY 4.0.</div>
   </section>
@@ -170,22 +178,34 @@ body.cattura .leaflet-control-zoom{display:none}
 
   <section>
     <div class="eti">Studio dell'intorno <i id="st-et"></i></div>
-    <select id="tipo">
-      <option value="">Nessuno studio</option><option value="residenziale">Residenziale</option><option value="logistica">Logistica</option>
-      <option value="produttivo">Produttivo</option><option value="commerciale">Commerciale</option><option value="direzionale">Direzionale</option>
-      <option value="rigenerazione">Rigenerazione</option><option value="opere-pubbliche">Opere pubbliche</option>
-    </select>
     <dl class="dati" id="st-dati"></dl>
-    <div class="nota">Servizi e infrastrutture vicini, da OpenStreetMap, con distanze in linea d'aria. Entrano da soli nei dati che copi per Claude.</div>
+    <div class="nota">Servizi e infrastrutture vicini al punto, da OpenStreetMap, con distanze in linea d'aria, secondo il tipo di intervento scelto in alto. Entrano da soli in quello che copi per Claude.</div>
   </section>
 
   <section>
-    <div class="eti">5 · Manda a Claude</div>
-    <button class="primario" id="copia-dati" disabled>Copia dati e incollali in Claude</button>
-    <button class="primario" id="copia-img" disabled>Copia inquadramento e incollalo in Claude</button>
-    <div class="nota">Copia uno alla volta e incolla nella chat con Claude (Ctrl+V): prima i dati, poi l'immagine. Con il catasto acceso il browser chiede di condividere questa scheda: scegli "Questa scheda" e conferma.</div>
-    <button id="esporta" disabled>Oppure scarica i due file</button>
+    <div class="eti">5 · Elaborati</div>
+    <div class="elab">
+      <label class="spunta"><input type="checkbox" id="el-inq" checked> Inquadramento <small>pagina Contesto</small></label>
+      <label class="spunta"><input type="checkbox" id="el-cat"> Base catastale <small>mappali sulla stessa vista</small></label>
+      <label class="spunta"><input type="checkbox" id="el-studio" checked> Studio dell'intorno</label>
+      <label class="spunta"><input type="checkbox" id="el-pdf" checked disabled> Brochure PDF A3</label>
+      <label class="spunta"><input type="checkbox" id="el-word"> Word</label>
+      <label class="spunta"><input type="checkbox" id="el-dxf"> DXF eTransmit</label>
+    </div>
+  </section>
+
+  <section>
+    <div class="eti">6 · Manda a Claude</div>
+    <button class="primario" id="manda" disabled>Copia per Claude</button>
+    <div class="nota">Un solo clic, poi incolla nella chat con Claude (Ctrl+V). Dentro c'è tutto: punto, vista e zoom, fondo, lotto, cerchi, catasto, nome e tipo di intervento, elaborati. Le immagini le prepara Claude da sé con la stessa vista.</div>
     <div class="stato" id="stato"></div>
+    <details class="tendina" id="riserva"><summary>Se Claude chiede l'immagine</summary><div class="voci">
+      <div class="nota">Serve solo se Claude non riesce a scaricare la mappa da sé (rete bloccata).</div>
+      <button class="primario" id="copia-img" disabled>Copia inquadramento e incollalo in Claude</button>
+      <button id="copia-dati" disabled>Copia solo i dati</button>
+      <button id="esporta" disabled>Scarica dati e immagine</button>
+      <div class="nota">Con il catasto acceso il browser chiede di condividere questa scheda: scegli "Questa scheda" e conferma.</div>
+    </div></details>
   </section>
 </aside>
 <div id="mappa"><div id="cat-nord"><svg width="28" height="44" viewBox="0 0 28 44"><path d="M14 2 L26 40 L14 32 L2 40 Z" fill="#15161A"/></svg><div>N</div></div></div>
@@ -472,7 +492,7 @@ function aggiorna() {
   $('d-area').textContent = a ? fmt(a) + ' mq circa' : '—';
   $('d-ind').textContent = luogo.indirizzo || '—';
   $('d-com').textContent = luogo.comune ? luogo.comune + (luogo.provincia ? ` (${luogo.provincia})` : '') : '—';
-  ['esporta', 'copia-dati', 'copia-img', 'cat-leggi', 'streetview'].forEach(id => $(id).disabled = !c);
+  ['manda', 'esporta', 'copia-dati', 'copia-img', 'cat-leggi', 'streetview'].forEach(id => $(id).disabled = !c);
   if (typeof avviaStudio === 'function') avviaStudio();
   if (typeof preparaInq === 'function') preparaInq();
 }
@@ -541,12 +561,32 @@ async function geocodificaInversa(ll) {
 const tile = (f, z, x, y) => L.Util.template(f.url, { z, x, y });
 const carica = src => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ko(src); i.src = src; });
 
-async function inquadramento() {
-  const W = 2400, H = 1800, f = FONDI[$('fondo').value];
+// geometria dell'inquadramento 2400 × 1800 (zoom, origine, cerchi, etichette, lotto, scala): la usa la pagina per disegnare
+// e la riceve Claude nei dati, così rifà la stessa immagine da sé (strumenti/luogo_auto.py) senza altri copia e incolla
+function geometriaInq() {
+  const W = 2400, H = 1800, k = $('fondo').value, f = FONDI[k];
   const box = map.getSize(), zv = map.getZoom();
   // zoom di esportazione: copre la stessa area visibile, con il doppio della definizione quando possibile
-  let z = Math.min(f.max, Math.round(zv + Math.log2(W / Math.max(box.x, box.y * 4 / 3))));
-  const cpt = map.project(map.getCenter(), z), tl = cpt.subtract([W / 2, H / 2]);
+  const z = Math.min(f.max, Math.round(zv + Math.log2(W / Math.max(box.x, box.y * 4 / 3))));
+  const cm = map.getCenter(), tl = map.project(cm, z).subtract([W / 2, H / 2]);
+  const P = ll => { const p = map.project(ll, z).subtract(tl); return [+p.x.toFixed(2), +p.y.toFixed(2)]; };
+  const c = centro(), n = 2 ** z, mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / n;
+  const [cx, cy] = P(c);
+  const mis = document.createElement('canvas').getContext('2d'); mis.font = '600 26px "JetBrains Mono", Consolas, monospace';
+  const occ = [];
+  const cerchi = cerchiScelti().map(ce => {
+    const r = ce.km * 1000 / mpp, testo = etichettaCerchio(ce), pos = posEt(cx, cy, r, W, H, mis.measureText(testo).width + 28, occ);
+    return { id: ce.id, km: ce.km, r: +r.toFixed(2), testo, et: pos && [+pos[0].toFixed(2), +pos[1].toFixed(2)] };
+  });
+  const passi = [50, 100, 200, 250, 500, 1000, 2000, 5000, 10000], m = passi.find(s => s / mpp > 220) || 10000;
+  return { W, H, z, zoom_vista: zv, vista_px: [box.x, box.y], centro_vista: [+cm.lat.toFixed(7), +cm.lng.toFixed(7)], origine_px: [+tl.x.toFixed(2), +tl.y.toFixed(2)],
+    fondo: k, url: f.url, colori: !!f.colori, scuro: !!f.scuro, attr: f.attr, m_per_px: +mpp.toFixed(5),
+    punto: [cx, cy], lotto: chiuso ? vertici.map(P) : null, cerchi, nome: ($('nome').value || 'Progetto').toUpperCase(),
+    scala: { m, px: +(m / mpp).toFixed(2), testo: m >= 1000 ? m / 1000 + ' km' : m + ' m' } };
+}
+async function inquadramento() {
+  const G = geometriaInq(), { W, H, z } = G, f = FONDI[G.fondo];
+  const tl = { x: G.origine_px[0], y: G.origine_px[1] };
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   g.fillStyle = f.url ? '#F0EDE7' : '#fff'; g.fillRect(0, 0, W, H);
   const n = 2 ** z, jobs = [];
@@ -565,45 +605,37 @@ async function inquadramento() {
     g.globalCompositeOperation = 'source-over'; g.fillStyle = f.scuro ? 'rgba(255,255,255,.09)' : 'rgba(255,255,255,.05)'; g.fillRect(0, 0, W, H);   // come il vecchio contrasto/luminosità
   }
   if (f.url) { g.fillStyle = f.colori ? 'rgba(240,237,231,.10)' : 'rgba(240,237,231,.28)'; g.fillRect(0, 0, W, H); }           // velatura "tavola"
-  const P = ll => { const p = map.project(ll, z).subtract(tl); return [p.x, p.y]; };
-  const c = centro(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / n;
   // cerchi delle distanze: arancio, ben visibili sull'ortofoto, con il significato scritto per intero
-  const [cx, cy] = P(c);
-  const sc = cerchiScelti();
-  sc.forEach(ce => {
-    const r = ce.km * 1000 / mpp;
-    g.setLineDash([]); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
-    g.setLineDash([22, 12]); g.lineWidth = 5; g.strokeStyle = '#FF8000'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  const [cx, cy] = G.punto;
+  G.cerchi.forEach(ce => {
+    g.setLineDash([]); g.lineWidth = 9; g.strokeStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(cx, cy, ce.r, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([22, 12]); g.lineWidth = 5; g.strokeStyle = '#FF8000'; g.beginPath(); g.arc(cx, cy, ce.r, 0, Math.PI * 2); g.stroke();
   });
   g.setLineDash([]);
   g.font = '600 26px "JetBrains Mono", Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const occ = [];
-  sc.forEach(ce => {
-    const r = ce.km * 1000 / mpp, lab = etichettaCerchio(ce), w = g.measureText(lab).width + 28;
-    const pos = posEt(cx, cy, r, W, H, w, occ);
-    if (!pos) return;
-    const [x, y] = pos;
+  G.cerchi.forEach(ce => {
+    if (!ce.et) return;
+    const [x, y] = ce.et, w = g.measureText(ce.testo).width + 28;
     g.fillStyle = '#fff'; g.fillRect(x - w / 2, y - 20, w, 40);
     g.lineWidth = 3; g.strokeStyle = '#FF8000'; g.strokeRect(x - w / 2, y - 20, w, 40);
-    g.fillStyle = '#C25F00'; g.fillText(lab, x, y + 1);
+    g.fillStyle = '#C25F00'; g.fillText(ce.testo, x, y + 1);
   });
   g.textBaseline = 'alphabetic';
   // lotto
-  if (chiuso) {
-    g.beginPath(); vertici.forEach((v, i) => { const [x, y] = P(v); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
+  if (G.lotto) {
+    g.beginPath(); G.lotto.forEach(([x, y], i) => { i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
     g.fillStyle = 'rgba(255,128,0,.16)'; g.fill(); g.lineWidth = 5; g.strokeStyle = AR; g.stroke();
   }
   g.beginPath(); g.arc(cx, cy, 13, 0, Math.PI * 2); g.fillStyle = AR; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
-  const nome = ($('nome').value || 'Progetto').toUpperCase();
   g.font = '500 30px "JetBrains Mono", Consolas, monospace'; g.textAlign = 'left';
-  const tw = g.measureText(nome).width; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(cx + 26, cy - 24, tw + 24, 46);
-  g.fillStyle = '#C25F00'; g.fillText(nome, cx + 38, cy + 9);
+  const tw = g.measureText(G.nome).width; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(cx + 26, cy - 24, tw + 24, 46);
+  g.fillStyle = '#C25F00'; g.fillText(G.nome, cx + 38, cy + 9);
   // nord e scala grafica
   g.fillStyle = '#15161A'; g.beginPath(); g.moveTo(W - 80, 60); g.lineTo(W - 96, 112); g.lineTo(W - 80, 100); g.lineTo(W - 64, 112); g.closePath(); g.fill();
   g.font = '500 24px "JetBrains Mono", Consolas, monospace'; g.textAlign = 'center'; g.fillText('N', W - 80, 145);
-  const passi = [50, 100, 200, 250, 500, 1000, 2000, 5000, 10000], m = passi.find(s => s / mpp > 220) || 10000, sl = m / mpp;
+  const sl = G.scala.px;
   g.fillRect(60, H - 70, sl, 6); g.fillStyle = AR; g.fillRect(60, H - 70, sl / 2, 6);
-  g.fillStyle = '#15161A'; g.textAlign = 'left'; g.fillText(m >= 1000 ? m / 1000 + ' km' : m + ' m', 60, H - 84);
+  g.fillStyle = '#15161A'; g.textAlign = 'left'; g.fillText(G.scala.testo, 60, H - 84);
   g.font = '400 18px "JetBrains Mono", Consolas, monospace'; g.textAlign = 'right'; g.fillStyle = '#6C6860'; g.fillText(f.attr, W - 40, H - 40);
   return new Promise(ok => cv.toBlob(ok, 'image/png'));
 }
@@ -623,15 +655,22 @@ function raccogli() {
     raggi_km: raggi(), cerchi: cerchiScelti().map(x => ({ km: x.km, significato: x.et + (x.nota ? ` (${x.nota})` : '') })), fondo: $('fondo').value, zoom: map.getZoom(), link_google_maps: `https://www.google.com/maps?q=${c.lat.toFixed(6)},${c.lng.toFixed(6)}`,
     catasto: datiCatasto(),
     immagine: `DOMUS_inquadramento_${slug()}.png`, creato: new Date().toISOString(),
+    tipo_intervento: $('tipo').value || null, elaborati: elaborati(),
   };
+}
+function elaborati() {
+  return { inquadramento: $('el-inq').checked, base_catastale: $('el-cat').checked, studio_intorno: $('el-studio').checked, pdf: true, word: $('el-word').checked, dxf: $('el-dxf').checked };
 }
 function datiCatasto() {
   const f = $('cat-foglio').value.trim(), pl = $('cat-plle').value.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean);
-  return { foglio: f, particelle: pl, scritto_a_mano: !!(f || pl.length), fonte: 'scritti a mano nella mappa (cartografia catastale dell\'Agenzia delle Entrate)' };
+  return { foglio: f, particelle: pl, scritto_a_mano: !!(f || pl.length), mostrato_sulla_mappa: $('catasto').checked, intensita: +$('cat-int').value, fonte: 'scritti a mano nella mappa (cartografia catastale dell\'Agenzia delle Entrate)' };
 }
 function rigaCatasto(k) {
   if (!k.foglio && !k.particelle.length) return 'Catasto: foglio e particelle non indicati nella mappa';
   return `Catasto: Foglio ${k.foglio || '—'} · particelle ${k.particelle.join(', ') || '—'} (scritti a mano nella mappa; da verificare sull'estratto di mappa)`;
+}
+function testoElaborati(e) {
+  return [e.inquadramento && 'inquadramento', e.base_catastale && 'base catastale', e.studio_intorno && "studio dell'intorno", 'brochure PDF A3', e.word && 'Word', e.dxf && 'DXF eTransmit'].filter(Boolean).join(', ');
 }
 function testoPerClaude(d) {
   return ['DOMUS · LUOGO DEL PROGETTO (dalla mappa DOMUS)',
@@ -644,6 +683,8 @@ function testoPerClaude(d) {
     d.lotto ? `Vertici del lotto: ${d.lotto.map(p => p.join(',')).join(' ; ')}` : '',
     rigaCatasto(d.catasto),
     `Cerchi delle distanze: ${d.cerchi.length ? d.cerchi.map(x => x.significato).join('; ') : 'nessuno'} · fondo ${d.fondo} · zoom ${d.zoom}`,
+    `Tipo di intervento: ${d.tipo_intervento || 'non scelto'}`,
+    `Elaborati richiesti: ${testoElaborati(d.elaborati)}`,
     `Google Maps: ${d.link_google_maps}`, ...testoStudio(d.studio_intorno), '', '```json', JSON.stringify(d), '```'].filter((x, i, a) => x !== '' || (a[i + 1] || '').startsWith('STUDIO') || (a[i + 1] || '').startsWith('Studio')).join('\n');
 }
 // ---------------------------------------------------------------- studio dell'intorno (OpenStreetMap via Overpass)
@@ -730,7 +771,7 @@ function mostraStudio() {
 }
 function avviaStudio() {
   clearTimeout(studioTimer);
-  const c = centro(), tipo = $('tipo').value;
+  const c = centro(), tipo = $('el-studio').checked ? $('tipo').value : '';
   if (!c || !tipo) { studio = null; studioPromessa = null; studioChiave = ''; $('st-et').textContent = ''; mostraStudio(); return; }
   const chiave = `${tipo}|${c.lat.toFixed(5)}|${c.lng.toFixed(5)}`;
   if (chiave === studioChiave) return;
@@ -740,9 +781,11 @@ function avviaStudio() {
       .catch(e => { if (studioChiave === chiave) { $('st-et').textContent = 'non riuscito'; studioChiave = ''; } return { tipologia: tipo, errore: 'studio non riuscito: ' + e.message }; });
   }, 900);
 }
-$('tipo').onchange = () => { studioChiave = ''; avviaStudio(); };
+$('tipo').onchange = $('el-studio').onchange = () => { studioChiave = ''; avviaStudio(); };
+// chi accende il catasto sulla mappa di solito vuole anche la base catastale
+$('catasto').addEventListener('change', () => { if ($('catasto').checked) $('el-cat').checked = true; });
 async function datiCompleti() {
-  const d = raccogli(), c = centro(), tipo = $('tipo').value;
+  const d = raccogli(), c = centro(), tipo = $('el-studio').checked ? $('tipo').value : '';
   if (!tipo) return d;
   const chiave = `${tipo}|${c.lat.toFixed(5)}|${c.lng.toFixed(5)}`;
   clearTimeout(studioTimer);
@@ -770,13 +813,48 @@ function copiaTesto(t) {
   if (ok) return Promise.resolve(true);
   return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(() => true, () => false) : Promise.resolve(false);
 }
+// UN SOLO PASSAGGIO: copia tutto quello che serve a Claude (dati, vista e geometria dell'immagine, elaborati).
+// Le immagini le rifà Claude con strumenti/luogo_auto.py; se lo studio dell'intorno è ancora in corso,
+// la copia aspetta che finisca (fino a 20 secondi) restando legata al clic.
+function testoCompleto(d) {
+  d.inquadramento_geometria = geometriaInq();
+  return testoPerClaude(d).replace('DOMUS · LUOGO DEL PROGETTO (dalla mappa DOMUS)', 'DOMUS · LUOGO DEL PROGETTO (dalla mappa DOMUS, copia unica: immagini da preparare con luogo_auto.py)');
+}
+$('manda').onclick = async () => {
+  if (!centro()) return;
+  const serveStudio = $('el-studio').checked && $('tipo').value && !studio;
+  if (!serveStudio) {
+    const d = raccogli(); if (studio) d.studio_intorno = studio;
+    if (!(await copiaTesto(testoCompleto(d)))) { avviso('Copia non riuscita: riprova, oppure usa "Se Claude chiede l\'immagine" > Scarica.'); return; }
+    esitoTasto('manda', 'Copiato ✓ ora incolla in Claude (Ctrl+V)', 8000);
+    avviso('Copiato: incolla nella chat con Claude (Ctrl+V). Al resto pensa Claude.');
+    return;
+  }
+  esitoTasto('manda', 'Finisco lo studio dell\'intorno…'); $('manda').disabled = true;
+  const pronto = Promise.race([datiCompleti(), attesa(20000).then(() => { const d = raccogli(); d.studio_intorno = { tipologia: $('tipo').value, errore: 'studio non finito in tempo' }; return d; })])
+    .then(d => testoCompleto(d));
+  let ok = false;
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('niente copia differita');
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': pronto.then(t => new Blob([t], { type: 'text/plain' })) })]);
+    ok = true;
+  } catch (e) {
+    console.warn('copia differita:', e);
+    const d = raccogli(); d.studio_intorno = { tipologia: $('tipo').value, errore: 'studio ancora in corso al momento della copia' };
+    ok = await copiaTesto(testoCompleto(d));
+  }
+  $('manda').disabled = false;
+  if (!ok) { esitoTasto('manda', 'Copia non riuscita', 6000); avviso('Copia non riuscita: riprova.'); return; }
+  esitoTasto('manda', 'Copiato ✓ ora incolla in Claude (Ctrl+V)', 8000);
+  avviso('Copiato: incolla nella chat con Claude (Ctrl+V). Al resto pensa Claude.');
+};
 $('copia-dati').onclick = async () => {
   if (!centro()) return;
   const d = raccogli();
-  const inCorso = $('tipo').value && !studio;
+  const inCorso = $('el-studio').checked && $('tipo').value && !studio;
   if (studio) d.studio_intorno = studio;
   const ok = await copiaTesto(testoPerClaude(d));
-  if (!ok) { avviso('Copia non riuscita: usa "Oppure scarica i due file".'); return; }
+  if (!ok) { avviso('Copia non riuscita: usa "Scarica dati e immagine".'); return; }
   if (inCorso) {
     avviso('Dati copiati senza lo studio dell\'intorno, ancora in corso: aspetta qualche secondo e ripremi.');
     datiCompleti().then(x => avviso(x.studio_intorno && !x.studio_intorno.errore ? 'Studio dell\'intorno pronto: premi di nuovo "Copia dati".' : 'Studio dell\'intorno non riuscito: Claude farà le ricerche sul web. I dati copiati vanno bene.'));
@@ -794,7 +872,7 @@ function chiaveInq() {
 function preparaInq() {
   clearTimeout(inqTimer);
   inqTimer = setTimeout(() => {
-    if ($('catasto').checked) return;               // con il catasto l'immagine si fotografa al clic
+    if ($('catasto').checked || !$('riserva').open) return;   // con il catasto l'immagine si fotografa al clic; senza la riserva aperta non serve
     const k = chiaveInq(); if (!k || k === inqPronto.chiave) return;
     const pr = inquadramento(); pr.catch(() => {});
     inqPronto = { chiave: k, promessa: pr };
@@ -803,6 +881,7 @@ function preparaInq() {
 map.on('moveend zoomend', preparaInq);
 ['fondo', 'nome'].forEach(id => $(id).addEventListener('change', preparaInq));
 $('cerchi-voci').addEventListener('change', preparaInq);
+$('riserva').addEventListener('toggle', preparaInq);
 // esito scritto sul pulsante stesso, così si vede anche con il pannello scorso
 function esitoTasto(id, testo, ms) {
   const b = $(id); if (!b.dataset.testo) b.dataset.testo = b.textContent;
